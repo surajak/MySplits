@@ -52,7 +52,7 @@ private val AppShapes = Shapes(
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(18.dp),
     large = RoundedCornerShape(28.dp),
-    xlarge = RoundedCornerShape(36.dp)
+    extraLarge = RoundedCornerShape(36.dp)
 )
 
 @Composable

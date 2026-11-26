@@ -107,12 +107,10 @@ fun generateQrBitmap(content: String, size: Int = 512): Bitmap? {
 
 fun shareGroupInvite(context: android.content.Context, groupName: String, joinCode: String) {
     if (joinCode.isBlank()) return
-    val joinLink = "https://mysplits.page.link/join?code=$joinCode"
     val shareText = """
         Join my MySplits group "$groupName"!
 
-        Enter this code in the app: $joinCode
-        Or tap the link: $joinLink
+        Open MySplits, tap Join, and enter this code: $joinCode
     """.trimIndent()
 
     val intent = Intent(Intent.ACTION_SEND).apply {
@@ -224,7 +222,7 @@ fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Un
         }
     }
 
-    val joinCode = currentGroup.joinCode ?: currentGroup.remoteId ?: ""
+    val joinCode = currentGroup.joinCode.orEmpty()
 
     Scaffold(
         topBar = {

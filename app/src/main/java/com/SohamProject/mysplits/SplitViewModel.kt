@@ -518,7 +518,7 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         val members = dao.getMembersForGroupSync(groupId)
         val keys = memberKeys(members)
         val memberPart = members
-            .map { "${keys[it.id]}:${money(it.defaultWeight)}" }
+            .map { "${keys[it.id]}:${it.name}:${money(it.defaultWeight)}" }
             .sorted()
             .joinToString("|")
         val expensePart = dao.getExpensesForGroupSync(groupId)
@@ -541,8 +541,9 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
     private fun remoteFingerprint(data: FirebaseGroupData): String {
         val memberPart = data.members.orEmpty()
             .mapIndexed { index, member ->
-                val key = member.memberKey ?: member.name ?: "Member ${index + 1}"
-                "$key:${money(member.defaultWeight)}"
+                val name = member.name?.takeIf { it.isNotBlank() } ?: "Member ${index + 1}"
+                val key = member.memberKey ?: name
+                "$key:$name:${money(member.defaultWeight)}"
             }
             .sorted()
             .joinToString("|")

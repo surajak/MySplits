@@ -34,6 +34,8 @@ If you ever committed a service-account JSON or a signing keystore, revoke that 
 The join code is a bearer token. Anyone who has it can read and write that group. Share it only with intended members.
 For stronger privacy, add real user accounts and a per-group member allowlist in database rules.
 
+Deleting a group in the app removes it only from that device. Delete the shared copy in Realtime Database > Data when the group is no longer needed.
+
 ## Repo hygiene
 
 - `google-services.json`, keystores, private keys, and APKs are ignored.

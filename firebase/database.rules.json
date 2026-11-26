@@ -2,7 +2,7 @@
   "rules": {
     "groups": {
       ".indexOn": ["joinCode"],
-      ".read": "auth != null && query.orderByChild === 'joinCode' && typeof query.equalTo === 'string' && query.equalTo.length === 6",
+      ".read": "auth != null && query.orderByChild === 'joinCode' && query.equalTo !== null && query.equalTo.matches(/^[A-Z0-9]{6}$/)",
       ".write": false,
       "$groupId": {
         ".read": "auth != null",
