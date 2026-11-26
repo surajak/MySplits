@@ -1,0 +1,19 @@
+{
+  "rules": {
+    "groups": {
+      ".indexOn": ["joinCode"],
+      ".read": "auth != null && query.orderByChild === 'joinCode' && typeof query.equalTo === 'string' && query.equalTo.length === 6",
+      ".write": false,
+      "$groupId": {
+        ".read": "auth != null",
+        ".write": "auth != null && newData.child('joinCode').isString() && newData.child('joinCode').val().matches(/^[A-Z0-9]{6}$/)",
+        "joinCode": {
+          ".validate": "newData.isString() && newData.val().matches(/^[A-Z0-9]{6}$/)"
+        },
+        "name": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120"
+        }
+      }
+    }
+  }
+}

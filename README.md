@@ -1,26 +1,49 @@
-                # MySplits 📱
+# MySplits
 
-A simple and efficient way to manage splits.
+Split group expenses on Android. Built with Kotlin, Jetpack Compose, Room, Firebase Realtime Database, and Material 3.
 
-## 🚀 Features
-* Clean Material Design UI.
-* Built with Kotlin.
-* export expenses in pdf.
-* No ads.Free to use
-* Multiple groups & multiple members can be added.
-* Weighted splitting possible.
-* Day Night theme.
+## Features
 
-![Screenshot](screenshots/expenses%20list.png)
-![Group Info](screenshots/Group%20info.png)
-![Add Member](screenshots/Add%20Member.png)
-![Add Expense](screenshots/Add%20Expenses%20single%20payee.png)
-![Add Expense1](screenshots/Add%20Expenses%20multiple%20payee.png)
+- Material 3 UI with dynamic color on Android 12+
+- Multiple groups and members
+- Weighted splits and multiple payers per expense
+- Settlement suggestions
+- PDF export
+- Offline-first local storage with optional online sync
+- Invite-code and QR-code group joining
 
-## 🛠️ Installation
+## Build locally
+
 1. Clone the repository.
-2. Open in Android Studio.
-3. Build and run on an emulator or physical device.
+2. Create a Firebase project with Realtime Database and Anonymous Authentication enabled.
+3. Download `google-services.json` and place it in `app/`. The file is gitignored.
+4. Paste `firebase/database.rules.json` into Realtime Database > Rules and publish.
+5. Open the project in Android Studio, or run `./gradlew assembleDebug`.
 
-## 📲 Download
-You can download the latest version of the app from the [Releases](https://github.com/surajak/MySplits/releases) page.
+CI injects `google-services.json` from the `GOOGLE_SERVICES_JSON` GitHub secret. See [SECURITY.md](SECURITY.md) before changing credentials.
+
+## Sync a group
+
+1. Open a group and go to **Group Info**.
+2. Turn on **Sync online**. The app generates a six-character join code and a private remote ID.
+3. Tap **QR Code** or **Share** to send the join code.
+4. Other users tap **Join** on the group list and enter the code.
+
+Changes from any device update the other devices in real time. The join code is a bearer token; share it only with trusted people.
+
+## Screenshots
+
+![Expenses list](screenshots/expenses%20list.png)
+![Group info](screenshots/Group%20info.png)
+![Add member](screenshots/Add%20Member.png)
+![Add expense](screenshots/Add%20Expenses%20single%20payee.png)
+![Multiple payers](screenshots/Add%20Expenses%20multiple%20payee.png)
+![Settlement](screenshots/settlement%20suggestion.png)
+
+## Download
+
+Get the latest debug build from [Releases](https://github.com/surajak/MySplits/releases).
+
+## Security
+
+Read [SECURITY.md](SECURITY.md) for the credential-rotation and database-rules steps.

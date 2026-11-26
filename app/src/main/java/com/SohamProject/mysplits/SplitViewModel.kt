@@ -4,49 +4,84 @@ import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
-import com.google.firebase.auth.FirebaseAuth
-
+import java.security.SecureRandom
+import java.util.Locale
 
 class SplitViewModel(application: Application) : AndroidViewModel(application) {
 
     private val dao = AppDatabase.getDatabase(application).splitDao()
-    private val authReady = kotlinx.coroutines.CompletableDeferred<Unit>()
+    private val firebaseDb = com.google.firebase.database.FirebaseDatabase
+        .getInstance()
+        .getReference("groups")
+
+    private val secureRandom = SecureRandom()
+    private val activeListeners = mutableMapOf<String, com.google.firebase.database.ValueEventListener>()
+    private val pendingListeners = mutableSetOf<String>()
+
     val allGroups: StateFlow<List<Group>> = dao.getAllGroups()
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    init {
-        FirebaseAuth.getInstance().signInAnonymously()
-            .addOnSuccessListener {
-                Log.d("SplitViewModel", "✅ Signed in anonymously")
-                authReady.complete(Unit) // ✅ unlock Firebase calls
-            }
-            .addOnFailureListener {
-                Log.e("SplitViewModel", "❌ Auth failed: ${it.message}")
-                authReady.completeExceptionally(it) // ✅ fail gracefully
-            }
+    private val _syncMessage = MutableStateFlow<String?>(null)
+    val syncMessage: StateFlow<String?> = _syncMessage
+
+    // -------------------------------------------------------------------------
+    // Auth
+    // -------------------------------------------------------------------------
+
+    private suspend fun ensureSignedIn() {
+        val auth = FirebaseAuth.getInstance()
+        if (auth.currentUser == null) {
+            auth.signInAnonymously().await()
+        }
     }
 
     // -------------------------------------------------------------------------
-    // Generates a short 6-character human-readable join code e.g. "A3F9KX"
-    // Called ONLY when creating a group for the first time
+    // Join codes
     // -------------------------------------------------------------------------
+
     private fun generateJoinCode(): String {
         val chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-        return (1..6).map { chars.random() }.joinToString("")
+        return (1..6).map { chars[secureRandom.nextInt(chars.length)] }.joinToString("")
     }
 
+    private fun memberKeys(members: List<Member>): Map<Int, String> {
+        val counts = members.groupingBy { it.name }.eachCount()
+        val seen = mutableMapOf<String, Int>()
+        return members.associate { member ->
+            val base = member.name.trim().ifBlank { "Member" }
+            val total = counts[member.name] ?: 1
+            val key = if (total == 1) {
+                base
+            } else {
+                val next = (seen[base] ?: 0) + 1
+                seen[base] = next
+                "$base#$next"
+            }
+            member.id to key
+        }
+    }
+
+    private fun money(value: Double): String = String.format(Locale.US, "%.2f", value)
+
     // -------------------------------------------------------------------------
-    // Local DB operations
+    // Local DB
     // -------------------------------------------------------------------------
 
     fun addGroup(name: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            dao.insertGroup(Group(name = name, isOnline = false, remoteId = null, joinCode = null))
+            dao.insertGroup(Group(name = name.trim(), isOnline = false))
         }
     }
 
@@ -60,7 +95,10 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addMember(groupId: Int, name: String, weight: Double) {
         viewModelScope.launch(Dispatchers.IO) {
-            dao.insertMember(Member(groupId = groupId, name = name, defaultWeight = weight))
+            dao.insertMember(
+                Member(groupId = groupId, name = name.trim(), defaultWeight = weight.coerceAtLeast(0.1))
+            )
+            uploadIfOnline(groupId)
         }
     }
 
@@ -92,47 +130,44 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val expenseId = dao.insertExpense(
-                Expense(groupId = groupId, description = description, totalAmount = totalAmount)
+                Expense(groupId = groupId, description = description.trim(), totalAmount = totalAmount)
             ).toInt()
 
-            dao.insertPayers(payerMap.map { (id, amount) ->
-                ExpensePayer(expenseId = expenseId, memberId = id, amountPaid = amount)
-            })
+            dao.insertPayers(
+                payerMap.map { (id, amount) ->
+                    ExpensePayer(expenseId = expenseId, memberId = id, amountPaid = amount)
+                }
+            )
 
-            if (involvedMap.isNotEmpty()) {
-                val totalWeight = involvedMap.values.sum()
-                if (totalWeight > 0) {
-                    val costPerUnit = totalAmount / totalWeight
-                    dao.insertShares(involvedMap.map { (memberId, weight) ->
+            val totalWeight = involvedMap.values.sum()
+            if (totalWeight > 0) {
+                dao.insertShares(
+                    involvedMap.map { (memberId, weight) ->
                         ExpenseShare(
                             expenseId = expenseId,
                             memberId = memberId,
                             weight = weight,
-                            amountOwed = costPerUnit * weight
+                            amountOwed = totalAmount * weight / totalWeight
                         )
-                    })
-                }
+                    }
+                )
             }
 
-            val group = dao.getGroupByIdSync(groupId)
-            if (group?.isOnline == true) {
-                uploadGroupToCloud(group)
-            }
+            uploadIfOnline(groupId)
         }
     }
 
     fun getSettlementPlan(groupId: Int): Flow<List<Settlement>> = flow {
         val members = dao.getMembersForGroup(groupId).first()
-        val allShares = dao.getAllGroupShares(groupId)
-        val allPayers = dao.getAllGroupPayers(groupId)
         val balances = mutableMapOf<Int, Double>()
         members.forEach { balances[it.id] = 0.0 }
-        allPayers.forEach { payer ->
-            balances[payer.memberId] = (balances[payer.memberId] ?: 0.0) + payer.amountPaid
+        dao.getAllGroupPayers(groupId).forEach {
+            balances[it.memberId] = (balances[it.memberId] ?: 0.0) + it.amountPaid
         }
-        allShares.forEach { share ->
-            balances[share.memberId] = (balances[share.memberId] ?: 0.0) - share.amountOwed
+        dao.getAllGroupShares(groupId).forEach {
+            balances[it.memberId] = (balances[it.memberId] ?: 0.0) - it.amountOwed
         }
+
         val debtors = mutableListOf<Pair<Int, Double>>()
         val creditors = mutableListOf<Pair<Int, Double>>()
         balances.forEach { (id, amount) ->
@@ -140,440 +175,404 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
             if (rounded < 0) debtors.add(id to rounded)
             if (rounded > 0) creditors.add(id to rounded)
         }
-        val settlements = mutableListOf<Settlement>()
         debtors.sortBy { it.second }
         creditors.sortByDescending { it.second }
-        var i = 0; var j = 0
+
+        val result = mutableListOf<Settlement>()
+        var i = 0
+        var j = 0
         while (i < debtors.size && j < creditors.size) {
-            val debtor = debtors[i]; val creditor = creditors[j]
-            val settleAmount = minOf(-debtor.second, creditor.second)
-            val fromName = members.find { it.id == debtor.first }?.name ?: "?"
-            val toName = members.find { it.id == creditor.first }?.name ?: "?"
-            if (settleAmount > 0.01) settlements.add(Settlement(fromName, toName, settleAmount))
-            val remainingDebtor = debtor.second + settleAmount
-            val remainingCreditor = creditor.second - settleAmount
-            debtors[i] = debtor.first to remainingDebtor
-            creditors[j] = creditor.first to remainingCreditor
+            val (debtorId, debtorAmount) = debtors[i]
+            val (creditorId, creditorAmount) = creditors[j]
+            val amount = minOf(-debtorAmount, creditorAmount)
+            if (amount > 0.01) {
+                result.add(
+                    Settlement(
+                        fromName = members.find { it.id == debtorId }?.name ?: "Unknown",
+                        toName = members.find { it.id == creditorId }?.name ?: "Unknown",
+                        amount = amount
+                    )
+                )
+            }
+            val remainingDebtor = debtorAmount + amount
+            val remainingCreditor = creditorAmount - amount
+            debtors[i] = debtorId to remainingDebtor
+            creditors[j] = creditorId to remainingCreditor
             if (Math.abs(remainingDebtor) < 0.01) i++
             if (Math.abs(remainingCreditor) < 0.01) j++
         }
-        emit(settlements)
+        emit(result)
     }
 
-    fun deleteExpense(expenseId: Int) {
-        viewModelScope.launch(Dispatchers.IO) { dao.deleteExpense(expenseId) }
+    fun deleteExpense(expense: Expense) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.deleteExpense(expense.id)
+            uploadIfOnline(expense.groupId)
+        }
     }
 
     suspend fun getExpenseShares(expenseId: Int): List<ExpenseShare> =
         dao.getSharesForExpenseSync(expenseId)
 
     fun deleteGroup(group: Group) {
-        viewModelScope.launch(Dispatchers.IO) { dao.deleteGroup(group) }
+        viewModelScope.launch(Dispatchers.IO) {
+            stopListeningToGroup(group.remoteId ?: "")
+            dao.deleteGroup(group)
+        }
+    }
+
+    fun clearSyncMessage() {
+        _syncMessage.value = null
     }
 
     // -------------------------------------------------------------------------
-    // Firebase
+    // Cloud
     // -------------------------------------------------------------------------
 
-    private val firebaseDb =
-        com.google.firebase.database.FirebaseDatabase
-            .getInstance("https://mysplit-f9b25-default-rtdb.europe-west1.firebasedatabase.app")
-            .getReference("groups")
-
-    // ✅ FIX: toggleOnline now PRESERVES the existing remoteId and joinCode
-    // so the group's join code never changes after first creation
     fun toggleOnline(group: Group) {
-        Log.d("SplitViewModel", "toggleOnline called! isOnline=${group.isOnline}, name=${group.name}")
         viewModelScope.launch(Dispatchers.IO) {
-            authReady.await()
-            if (!group.isOnline) {
-                // ✅ KEY FIX: Reuse existing remoteId if the group was online before.
-                // Only generate a new remoteId the very first time (when remoteId is null).
-                val remoteId = group.remoteId ?: firebaseDb.push().key
-
-                if (remoteId == null) {
-                    Log.e("SplitViewModel", "Could not generate Firebase key — are you online?")
-                    return@launch
-                }
-
-                // ✅ KEY FIX: Reuse existing joinCode if available.
-                // Only generate a new joinCode the very first time (when joinCode is null).
-                val joinCode = group.joinCode ?: generateJoinCode()
-
-                Log.d("SplitViewModel", "Using remoteId: $remoteId, joinCode: $joinCode")
-
-                val onlineGroup = group.copy(
-                    isOnline = true,
-                    remoteId = remoteId,
-                    joinCode = joinCode       // ← stored permanently in local DB
-                )
-                dao.updateGroup(onlineGroup)
-                uploadGroupToCloud(onlineGroup)
-            } else {
-                // Going offline — keep remoteId and joinCode intact so re-joining still works
+            ensureSignedIn()
+            if (group.isOnline) {
+                stopListeningToGroup(group.remoteId ?: "")
                 dao.updateGroup(group.copy(isOnline = false))
+                return@launch
             }
+
+            val remoteId = group.remoteId ?: firebaseDb.push().key
+            if (remoteId == null) {
+                _syncMessage.value = "Could not create an online group. Check the connection."
+                return@launch
+            }
+
+            val onlineGroup = group.copy(
+                isOnline = true,
+                remoteId = remoteId,
+                joinCode = group.joinCode ?: generateJoinCode()
+            )
+            dao.updateGroup(onlineGroup)
+            uploadGroupToCloud(onlineGroup)
         }
+    }
+
+    private suspend fun uploadIfOnline(groupId: Int) {
+        val group = dao.getGroupByIdSync(groupId) ?: return
+        if (group.isOnline) uploadGroupToCloud(group)
     }
 
     private suspend fun uploadGroupToCloud(group: Group) {
-        Log.d("SplitViewModel", "uploadGroupToCloud: ${group.name}, remoteId=${group.remoteId}, joinCode=${group.joinCode}")
-        authReady.await()
-        val members  = dao.getMembersForGroupSync(group.id)
-        val expenses = dao.getExpensesForGroupSync(group.id)
+        val remoteId = group.remoteId ?: return
+        val joinCode = group.joinCode ?: return
+        ensureSignedIn()
 
-        fun nameOf(memberId: Int) = members.find { it.id == memberId }?.name ?: ""
+        val members = dao.getMembersForGroupSync(group.id)
+        val keys = memberKeys(members)
 
-        val firebaseMembers = members.map { m ->
+        val firebaseMembers = members.map {
             FirebaseMember(
-                id            = m.id,
-                groupId       = m.groupId,
-                name          = m.name,
-                defaultWeight = m.defaultWeight
+                name = it.name,
+                defaultWeight = it.defaultWeight,
+                memberKey = keys[it.id]
             )
         }
 
-        val firebaseExpenses = expenses.map { expense ->
-            val payers = dao.getPayersForExpenseSync(expense.id)
-            val shares = dao.getSharesForExpenseSync(expense.id)
-
+        val firebaseExpenses = dao.getExpensesForGroupSync(group.id).map { expense ->
             FirebaseExpense(
-                id          = expense.id,
-                groupId     = expense.groupId,
                 description = expense.description,
                 totalAmount = expense.totalAmount,
-                payers = payers.map { p ->
+                payers = dao.getPayersForExpenseSync(expense.id).map { payer ->
                     FirebaseExpensePayer(
-                        expenseId  = p.expenseId,
-                        memberName = nameOf(p.memberId),
-                        amountPaid = p.amountPaid
+                        memberKey = keys[payer.memberId],
+                        amountPaid = payer.amountPaid
                     )
                 },
-                shares = shares.map { s ->
+                shares = dao.getSharesForExpenseSync(expense.id).map { share ->
                     FirebaseExpenseShare(
-                        expenseId  = s.expenseId,
-                        memberName = nameOf(s.memberId),
-                        weight     = s.weight,
-                        amountOwed = s.amountOwed
+                        memberKey = keys[share.memberId],
+                        weight = share.weight,
+                        amountOwed = share.amountOwed
                     )
                 }
             )
         }
 
         val data = mapOf(
-            "name"     to group.name,
-            "joinCode" to (group.joinCode ?: ""),   // ✅ stored in Firebase permanently
-            "members"  to firebaseMembers,
+            "name" to group.name,
+            "joinCode" to joinCode,
+            "members" to firebaseMembers,
             "expenses" to firebaseExpenses
         )
 
-        group.remoteId?.let { remoteId ->
-            firebaseDb.child(remoteId).setValue(data)
-                .addOnSuccessListener {
-                    Log.d("SplitViewModel", "✅ Firebase write SUCCESS for joinCode: ${group.joinCode}")
-                }
-                .addOnFailureListener { e ->
-                    Log.e("SplitViewModel", "❌ Firebase write FAILED: ${e.message}")
-                }
+        try {
+            firebaseDb.child(remoteId).setValue(data).await()
+        } catch (e: Exception) {
+            Log.e(TAG, "Cloud write failed: ${e.javaClass.simpleName}")
+            _syncMessage.value = "Sync failed. Changes are saved locally."
         }
     }
 
-    // ✅ NEW: Join a group using the short human-readable join code (e.g. "A3F9KX")
-    // This searches Firebase for a group whose joinCode field matches
-    suspend fun joinGroupByCode(joinCode: String): Boolean {
-        return withContext(Dispatchers.IO) {
-            try {
-                authReady.await()
-
-                // Search Firebase for a group with this joinCode
-                val snapshot = firebaseDb
-                    .orderByChild("joinCode")
-                    .equalTo(joinCode.trim().uppercase())
-                    .get()
-                    .await()
-
-                if (!snapshot.exists()) {
-                    Log.e("SplitViewModel", "No group found with joinCode: $joinCode")
-                    return@withContext false
-                }
-
-                // Get the first matching group (joinCodes should be unique)
-                val groupSnapshot = snapshot.children.firstOrNull() ?: return@withContext false
-                val remoteId = groupSnapshot.key ?: return@withContext false
-
-                // ✅ Prevent joining the same group twice
-                val alreadyJoined = dao.getAllGroupsSync().any { it.remoteId == remoteId }
-                if (alreadyJoined) {
-                    Log.w("SplitViewModel", "Already joined group with joinCode: $joinCode")
-                    return@withContext false
-                }
-
-                val firebaseGroupData = groupSnapshot.getValue(FirebaseGroupData::class.java)
-                    ?: run {
-                        Log.e("SplitViewModel", "Could not parse FirebaseGroupData for joinCode: $joinCode")
-                        return@withContext false
-                    }
-
-                // Insert the group locally, preserving both remoteId and joinCode
-                val newGroupId = dao.insertGroup(
-                    Group(
-                        name     = firebaseGroupData.name ?: "Joined Group",
-                        isOnline = true,
-                        remoteId = remoteId,
-                        joinCode = joinCode.trim().uppercase()   // ✅ saved locally too
-                    )
-                ).toInt()
-
-                val memberNameToLocalId = mutableMapOf<String, Int>()
-
-                firebaseGroupData.members?.forEach { fm ->
-                    val safeName = fm.name ?: "Unknown"
-                    val newLocalId = dao.insertMember(
-                        Member(
-                            id            = 0,
-                            groupId       = newGroupId,
-                            name          = safeName,
-                            defaultWeight = fm.defaultWeight
-                        )
-                    ).toInt()
-                    memberNameToLocalId[safeName] = newLocalId
-                }
-
-                firebaseGroupData.expenses?.forEach { fe ->
-                    val newExpenseId = dao.insertExpense(
-                        Expense(
-                            groupId     = newGroupId,
-                            description = fe.description ?: "Unnamed Expense",
-                            totalAmount = fe.totalAmount
-                        )
-                    ).toInt()
-
-                    fe.payers?.forEach { fp ->
-                        val localMemberId = memberNameToLocalId[fp.memberName]
-                        if (localMemberId != null) {
-                            dao.insertPayers(listOf(
-                                ExpensePayer(
-                                    expenseId  = newExpenseId,
-                                    memberId   = localMemberId,
-                                    amountPaid = fp.amountPaid
-                                )
-                            ))
-                        } else {
-                            Log.w("SplitViewModel", "Payer name not found: ${fp.memberName}")
-                        }
-                    }
-
-                    fe.shares?.forEach { fs ->
-                        val localMemberId = memberNameToLocalId[fs.memberName]
-                        if (localMemberId != null) {
-                            dao.insertShares(listOf(
-                                ExpenseShare(
-                                    expenseId  = newExpenseId,
-                                    memberId   = localMemberId,
-                                    weight     = fs.weight,
-                                    amountOwed = fs.amountOwed
-                                )
-                            ))
-                        } else {
-                            Log.w("SplitViewModel", "Share member name not found: ${fs.memberName}")
-                        }
-                    }
-                }
-
-                Log.d("SplitViewModel", "✅ Successfully joined group with joinCode: $joinCode")
-                true
-
-            } catch (e: Exception) {
-                Log.e("SplitViewModel", "Error joining group: ${e.message}", e)
-                false
+    suspend fun joinGroupByCode(joinCode: String): Boolean = withContext(Dispatchers.IO) {
+        val code = joinCode.trim().uppercase(Locale.US)
+        if (code.length != 6) {
+            _syncMessage.value = "Enter the six-character join code."
+            return@withContext false
+        }
+        try {
+            ensureSignedIn()
+            val snapshot = firebaseDb
+                .orderByChild("joinCode")
+                .equalTo(code)
+                .get()
+                .await()
+            val groupSnapshot = snapshot.children.firstOrNull() ?: run {
+                _syncMessage.value = "No group found for that code."
+                return@withContext false
             }
+            val remoteId = groupSnapshot.key ?: return@withContext false
+            val data = groupSnapshot.getValue(FirebaseGroupData::class.java) ?: run {
+                _syncMessage.value = "Group data could not be read."
+                return@withContext false
+            }
+            persistRemoteGroup(remoteId, data, code)
+        } catch (e: Exception) {
+            Log.e(TAG, "Join failed: ${e.javaClass.simpleName}")
+            _syncMessage.value = "Could not join. Check the connection."
+            false
         }
     }
 
-    // ✅ KEPT for backward compatibility if you were using remoteId directly before
-    suspend fun joinGroup(remoteId: String): Boolean {
-        return withContext(Dispatchers.IO) {
-            try {
-                authReady.await()
-                val alreadyJoined = dao.getAllGroupsSync().any { it.remoteId == remoteId }
-                if (alreadyJoined) {
-                    Log.w("SplitViewModel", "Already joined group: $remoteId")
-                    return@withContext false
-                }
+    // Kept for groups shared with an old invite link.
+    suspend fun joinGroup(remoteId: String): Boolean = withContext(Dispatchers.IO) {
+        val id = remoteId.trim()
+        if (id.isBlank()) return@withContext false
+        try {
+            ensureSignedIn()
+            val snapshot = firebaseDb.child(id).get().await()
+            if (!snapshot.exists()) {
+                _syncMessage.value = "No group found for that ID."
+                return@withContext false
+            }
+            val data = snapshot.getValue(FirebaseGroupData::class.java) ?: return@withContext false
+            persistRemoteGroup(id, data, data.joinCode)
+        } catch (e: Exception) {
+            Log.e(TAG, "Join by ID failed: ${e.javaClass.simpleName}")
+            _syncMessage.value = "Could not join. Check the connection."
+            false
+        }
+    }
 
-                val snapshot = firebaseDb.child(remoteId.trim()).get().await()
+    private suspend fun persistRemoteGroup(
+        remoteId: String,
+        data: FirebaseGroupData,
+        fallbackCode: String?
+    ): Boolean {
+        if (dao.getAllGroupsSync().any { it.remoteId == remoteId }) {
+            _syncMessage.value = "You already joined this group."
+            return false
+        }
 
-                if (!snapshot.exists()) {
-                    Log.e("SplitViewModel", "No Firebase data found for remoteId: $remoteId")
-                    return@withContext false
-                }
+        val newGroupId = dao.insertGroup(
+            Group(
+                name = data.name?.takeIf { it.isNotBlank() } ?: "Joined Group",
+                isOnline = true,
+                remoteId = remoteId,
+                joinCode = data.joinCode?.takeIf { it.length == 6 } ?: fallbackCode
+            )
+        ).toInt()
 
-                val firebaseGroupData = snapshot.getValue(FirebaseGroupData::class.java)
-                    ?: run {
-                        Log.e("SplitViewModel", "Could not parse FirebaseGroupData for: $remoteId")
-                        return@withContext false
-                    }
+        val keyToLocalId = mutableMapOf<String, Int>()
+        data.members.orEmpty().forEachIndexed { index, member ->
+            val name = member.name?.takeIf { it.isNotBlank() } ?: "Member ${index + 1}"
+            val newId = dao.insertMember(
+                Member(
+                    groupId = newGroupId,
+                    name = name,
+                    defaultWeight = member.defaultWeight.takeIf { it > 0 } ?: 1.0
+                )
+            ).toInt()
+            member.memberKey?.let { keyToLocalId[it] = newId }
+            if (!keyToLocalId.containsKey(name)) keyToLocalId[name] = newId
+        }
 
-                val savedJoinCode = firebaseGroupData.joinCode  // ✅ read joinCode from Firebase
+        data.expenses.orEmpty().forEach { expense ->
+            val newExpenseId = dao.insertExpense(
+                Expense(
+                    groupId = newGroupId,
+                    description = expense.description?.takeIf { it.isNotBlank() } ?: "Expense",
+                    totalAmount = expense.totalAmount
+                )
+            ).toInt()
 
-                val newGroupId = dao.insertGroup(
-                    Group(
-                        name     = firebaseGroupData.name ?: "Joined Group",
-                        isOnline = true,
-                        remoteId = remoteId,
-                        joinCode = savedJoinCode                 // ✅ preserve it locally
+            expense.payers.orEmpty().forEach { payer ->
+                val localId = keyToLocalId[payer.memberKey ?: payer.memberName] ?: return@forEach
+                dao.insertPayers(
+                    listOf(ExpensePayer(expenseId = newExpenseId, memberId = localId, amountPaid = payer.amountPaid))
+                )
+            }
+            expense.shares.orEmpty().forEach { share ->
+                val localId = keyToLocalId[share.memberKey ?: share.memberName] ?: return@forEach
+                dao.insertShares(
+                    listOf(
+                        ExpenseShare(
+                            expenseId = newExpenseId,
+                            memberId = localId,
+                            weight = share.weight,
+                            amountOwed = share.amountOwed
+                        )
                     )
-                ).toInt()
-
-                val memberNameToLocalId = mutableMapOf<String, Int>()
-
-                firebaseGroupData.members?.forEach { fm ->
-                    val safeName = fm.name ?: "Unknown"
-                    val newLocalId = dao.insertMember(
-                        Member(
-                            id            = 0,
-                            groupId       = newGroupId,
-                            name          = safeName,
-                            defaultWeight = fm.defaultWeight
-                        )
-                    ).toInt()
-                    memberNameToLocalId[safeName] = newLocalId
-                }
-
-                firebaseGroupData.expenses?.forEach { fe ->
-                    val newExpenseId = dao.insertExpense(
-                        Expense(
-                            groupId     = newGroupId,
-                            description = fe.description ?: "Unnamed Expense",
-                            totalAmount = fe.totalAmount
-                        )
-                    ).toInt()
-
-                    fe.payers?.forEach { fp ->
-                        val localMemberId = memberNameToLocalId[fp.memberName]
-                        if (localMemberId != null) {
-                            dao.insertPayers(listOf(
-                                ExpensePayer(
-                                    expenseId  = newExpenseId,
-                                    memberId   = localMemberId,
-                                    amountPaid = fp.amountPaid
-                                )
-                            ))
-                        }
-                    }
-
-                    fe.shares?.forEach { fs ->
-                        val localMemberId = memberNameToLocalId[fs.memberName]
-                        if (localMemberId != null) {
-                            dao.insertShares(listOf(
-                                ExpenseShare(
-                                    expenseId  = newExpenseId,
-                                    memberId   = localMemberId,
-                                    weight     = fs.weight,
-                                    amountOwed = fs.amountOwed
-                                )
-                            ))
-                        }
-                    }
-                }
-
-                true
-
-            } catch (e: Exception) {
-                Log.e("SplitViewModel", "Error joining group: ${e.message}", e)
-                false
+                )
             }
         }
+
+        _syncMessage.value = "Group joined."
+        return true
     }
 
     // -------------------------------------------------------------------------
-    // Real-time listener — syncs changes from other devices automatically
+    // Real-time sync
     // -------------------------------------------------------------------------
-
-    private val activeListeners = mutableMapOf<String, com.google.firebase.database.ValueEventListener>()
 
     fun startListeningToGroup(group: Group) {
         val remoteId = group.remoteId ?: return
-        if (activeListeners.containsKey(remoteId)) return
+        if (activeListeners.containsKey(remoteId) || pendingListeners.contains(remoteId)) return
+        pendingListeners.add(remoteId)
+        val groupId = group.id
 
-        Log.d("SplitViewModel", "👂 Starting listener for: ${group.name}")
-
-        val listener = object : com.google.firebase.database.ValueEventListener {
-            override fun onDataChange(snapshot: com.google.firebase.database.DataSnapshot) {
-                Log.d("SplitViewModel", "🔄 Firebase change detected for: ${group.name}")
-                val firebaseData = snapshot.getValue(FirebaseGroupData::class.java) ?: return
-
-                viewModelScope.launch(Dispatchers.IO) {
-                    // 1. Delete old local data for this group
-                    dao.deleteMembersForGroup(group.id)
-                    dao.deleteExpensesForGroup(group.id)
-
-                    // 2. Re-insert members
-                    val memberNameToLocalId = mutableMapOf<String, Int>()
-                    firebaseData.members?.forEach { fm ->
-                        val safeName = fm.name ?: "Unknown"
-                        val newId = dao.insertMember(
-                            Member(
-                                id = 0,
-                                groupId = group.id,
-                                name = safeName,
-                                defaultWeight = fm.defaultWeight
-                            )
-                        ).toInt()
-                        memberNameToLocalId[safeName] = newId
-                    }
-
-                    // 3. Re-insert expenses with payers and shares
-                    firebaseData.expenses?.forEach { fe ->
-                        val newExpenseId = dao.insertExpense(
-                            Expense(
-                                groupId = group.id,
-                                description = fe.description ?: "Unnamed",
-                                totalAmount = fe.totalAmount
-                            )
-                        ).toInt()
-
-                        fe.payers?.forEach { fp ->
-                            val localId = memberNameToLocalId[fp.memberName] ?: return@forEach
-                            dao.insertPayers(listOf(
-                                ExpensePayer(
-                                    expenseId  = newExpenseId,
-                                    memberId   = localId,
-                                    amountPaid = fp.amountPaid
-                                )
-                            ))
-                        }
-
-                        fe.shares?.forEach { fs ->
-                            val localId = memberNameToLocalId[fs.memberName] ?: return@forEach
-                            dao.insertShares(listOf(
-                                ExpenseShare(
-                                    expenseId  = newExpenseId,
-                                    memberId   = localId,
-                                    weight     = fs.weight,
-                                    amountOwed = fs.amountOwed
-                                )
-                            ))
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                ensureSignedIn()
+                if (activeListeners.containsKey(remoteId)) return@launch
+                val listener = object : com.google.firebase.database.ValueEventListener {
+                    override fun onDataChange(snapshot: com.google.firebase.database.DataSnapshot) {
+                        val data = snapshot.getValue(FirebaseGroupData::class.java) ?: return
+                        viewModelScope.launch(Dispatchers.IO) {
+                            applyRemoteSnapshot(groupId, data)
                         }
                     }
-                    Log.d("SplitViewModel", "✅ Local DB synced from Firebase for: ${group.name}")
+
+                    override fun onCancelled(error: com.google.firebase.database.DatabaseError) {
+                        Log.e(TAG, "Listener cancelled: ${error.code}")
+                    }
                 }
-            }
-
-            override fun onCancelled(error: com.google.firebase.database.DatabaseError) {
-                Log.e("SplitViewModel", "❌ Listener cancelled: ${error.message}")
+                firebaseDb.child(remoteId).addValueEventListener(listener)
+                activeListeners[remoteId] = listener
+            } catch (e: Exception) {
+                Log.e(TAG, "Listener setup failed: ${e.javaClass.simpleName}")
+            } finally {
+                pendingListeners.remove(remoteId)
             }
         }
+    }
 
-        firebaseDb.child(remoteId).addValueEventListener(listener)
-        activeListeners[remoteId] = listener
+    private suspend fun applyRemoteSnapshot(groupId: Int, data: FirebaseGroupData) {
+        if (remoteFingerprint(data) == localFingerprint(groupId)) return
+
+        dao.deleteMembersForGroup(groupId)
+        dao.deleteExpensesForGroup(groupId)
+
+        val keyToLocalId = mutableMapOf<String, Int>()
+        data.members.orEmpty().forEachIndexed { index, member ->
+            val name = member.name?.takeIf { it.isNotBlank() } ?: "Member ${index + 1}"
+            val newId = dao.insertMember(
+                Member(
+                    groupId = groupId,
+                    name = name,
+                    defaultWeight = member.defaultWeight.takeIf { it > 0 } ?: 1.0
+                )
+            ).toInt()
+            member.memberKey?.let { keyToLocalId[it] = newId }
+            if (!keyToLocalId.containsKey(name)) keyToLocalId[name] = newId
+        }
+
+        data.expenses.orEmpty().forEach { expense ->
+            val newExpenseId = dao.insertExpense(
+                Expense(
+                    groupId = groupId,
+                    description = expense.description?.takeIf { it.isNotBlank() } ?: "Expense",
+                    totalAmount = expense.totalAmount
+                )
+            ).toInt()
+
+            expense.payers.orEmpty().forEach { payer ->
+                val localId = keyToLocalId[payer.memberKey ?: payer.memberName] ?: return@forEach
+                dao.insertPayers(
+                    listOf(ExpensePayer(expenseId = newExpenseId, memberId = localId, amountPaid = payer.amountPaid))
+                )
+            }
+            expense.shares.orEmpty().forEach { share ->
+                val localId = keyToLocalId[share.memberKey ?: share.memberName] ?: return@forEach
+                dao.insertShares(
+                    listOf(
+                        ExpenseShare(
+                            expenseId = newExpenseId,
+                            memberId = localId,
+                            weight = share.weight,
+                            amountOwed = share.amountOwed
+                        )
+                    )
+                )
+            }
+        }
+    }
+
+    private suspend fun localFingerprint(groupId: Int): String {
+        val members = dao.getMembersForGroupSync(groupId)
+        val keys = memberKeys(members)
+        val memberPart = members
+            .map { "${keys[it.id]}:${money(it.defaultWeight)}" }
+            .sorted()
+            .joinToString("|")
+        val expensePart = dao.getExpensesForGroupSync(groupId)
+            .map { expense ->
+                val payers = dao.getPayersForExpenseSync(expense.id)
+                    .map { "${keys[it.memberId]}:${money(it.amountPaid)}" }
+                    .sorted()
+                    .joinToString(",")
+                val shares = dao.getSharesForExpenseSync(expense.id)
+                    .map { "${keys[it.memberId]}:${money(it.amountOwed)}" }
+                    .sorted()
+                    .joinToString(",")
+                "${expense.description}:${money(expense.totalAmount)}:$payers:$shares"
+            }
+            .sorted()
+            .joinToString("|")
+        return "$memberPart#$expensePart"
+    }
+
+    private fun remoteFingerprint(data: FirebaseGroupData): String {
+        val memberPart = data.members.orEmpty()
+            .mapIndexed { index, member ->
+                val key = member.memberKey ?: member.name ?: "Member ${index + 1}"
+                "$key:${money(member.defaultWeight)}"
+            }
+            .sorted()
+            .joinToString("|")
+
+        val expensePart = data.expenses.orEmpty()
+            .map { expense ->
+                val payers = expense.payers.orEmpty()
+                    .map { "${it.memberKey ?: it.memberName}:${money(it.amountPaid)}" }
+                    .sorted()
+                    .joinToString(",")
+                val shares = expense.shares.orEmpty()
+                    .map { "${it.memberKey ?: it.memberName}:${money(it.amountOwed)}" }
+                    .sorted()
+                    .joinToString(",")
+                "${expense.description}:${money(expense.totalAmount)}:$payers:$shares"
+            }
+            .sorted()
+            .joinToString("|")
+        return "$memberPart#$expensePart"
     }
 
     fun stopListeningToGroup(remoteId: String) {
+        if (remoteId.isBlank()) return
         activeListeners[remoteId]?.let {
             firebaseDb.child(remoteId).removeEventListener(it)
             activeListeners.remove(remoteId)
-            Log.d("SplitViewModel", "🛑 Stopped listener for remoteId: $remoteId")
         }
+    }
+
+    private companion object {
+        const val TAG = "SplitViewModel"
     }
 }

@@ -2,131 +2,196 @@ package com.SohamProject.mysplits
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GroupAdd
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupListScreen(viewModel: SplitViewModel, onGroupClick: (Group) -> Unit) {
-    // 1. COLLECT DATA
     val groups by viewModel.allGroups.collectAsState()
+    val syncMessage by viewModel.syncMessage.collectAsState()
 
-    // 2. DIALOG STATES
     var showAddDialog by remember { mutableStateOf(false) }
-    var groupToDelete by remember { mutableStateOf<Group?>(null) }
     var showJoinDialog by remember { mutableStateOf(false) }
+    var joinCodeInput by remember { mutableStateOf("") }
+    var isJoining by remember { mutableStateOf(false) }
+    var groupToDelete by remember { mutableStateOf<Group?>(null) }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(syncMessage) {
+        syncMessage?.let { message ->
+            snackbarHostState.showSnackbar(message)
+            viewModel.clearSyncMessage()
+        }
+    }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Split It") }) },
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("MySplits", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "Split expenses without friction",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                )
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            Column(horizontalAlignment = Alignment.End) {
-                FloatingActionButton(
-                    onClick = { showJoinDialog = true },
-                    modifier = Modifier.padding(bottom = 8.dp)
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SmallFloatingActionButton(
+                    onClick = {
+                        joinCodeInput = ""
+                        showJoinDialog = true
+                    },
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                 ) {
-                    Icon(Icons.Default.GroupAdd, "Join Group")
+                    Icon(Icons.Default.GroupAdd, contentDescription = "Join group")
                 }
                 FloatingActionButton(onClick = { showAddDialog = true }) {
-                    Icon(Icons.Default.Add, "Add Group")
+                    Icon(Icons.Default.Add, contentDescription = "New group")
                 }
             }
         }
     ) { padding ->
-        if (groups.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("No groups yet. Tap + to start!")
-            }
-        } else {
-            // --- THE LIST OF GROUPS ---
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(items = groups, key = { it.id }) { group ->
-                    val dismissState = rememberSwipeToDismissBoxState(
-                        confirmValueChange = { newValue ->
-                            if (newValue == SwipeToDismissBoxValue.EndToStart) {
-                                groupToDelete = group // Trigger the delete confirmation
-                                false // Snap the card back so it doesn't stay stuck
-                            } else {
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+            if (groups.isEmpty()) {
+                EmptyGroupsState()
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(items = groups, key = { it.id }) { group ->
+                        val dismissState = rememberSwipeToDismissBoxState(
+                            confirmValueChange = { value ->
+                                if (value == SwipeToDismissBoxValue.EndToStart) {
+                                    groupToDelete = group
+                                }
                                 false
                             }
-                        }
-                    )
+                        )
 
-                    SwipeToDismissBox(
-                        state = dismissState,
-                        enableDismissFromStartToEnd = false,
-                        backgroundContent = {
-                            val color = if (dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
-                                Color.Red.copy(alpha = 0.8f)
-                            } else Color.Transparent
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(8.dp)
-                                    .background(color, shape = CardDefaults.shape),
-                                contentAlignment = Alignment.CenterEnd
-                            ) {
-                                Icon(
-                                    Icons.Default.Delete,
-                                    contentDescription = "Delete",
-                                    tint = Color.White,
-                                    modifier = Modifier.padding(end = 16.dp)
-                                )
+                        SwipeToDismissBox(
+                            state = dismissState,
+                            enableDismissFromStartToEnd = false,
+                            backgroundContent = {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 4.dp)
+                                        .clip(CardDefaults.shape)
+                                        .background(MaterialTheme.colorScheme.errorContainer),
+                                    contentAlignment = Alignment.CenterEnd
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Delete",
+                                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.padding(end = 20.dp)
+                                    )
+                                }
                             }
-                        }
-                    ) {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onGroupClick(group) }
                         ) {
-                            Text(
-                                group.name,
-                                modifier = Modifier.padding(16.dp),
-                                style = MaterialTheme.typography.titleMedium
-                            )
+                            GroupCard(group = group, onClick = { onGroupClick(group) })
                         }
                     }
                 }
             }
         }
 
-        // --- THE "ADD GROUP" DIALOG ---
         if (showAddDialog) {
             var name by remember { mutableStateOf("") }
             AlertDialog(
                 onDismissRequest = { showAddDialog = false },
-                title = { Text("New Group") },
+                title = { Text("New group") },
                 text = {
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
-                        label = { Text("Group Name") },
+                        label = { Text("Group name") },
+                        placeholder = { Text("Weekend trip") },
                         singleLine = true
                     )
                 },
                 confirmButton = {
-                    TextButton(onClick = {
-                        if (name.isNotBlank()) {
-                            viewModel.addGroup(name) // This calls your SplitViewModel
-                            showAddDialog = false
-                        }
-                    }) { Text("Create") }
+                    Button(
+                        onClick = {
+                            if (name.isNotBlank()) {
+                                viewModel.addGroup(name)
+                                showAddDialog = false
+                            }
+                        },
+                        enabled = name.isNotBlank()
+                    ) { Text("Create") }
                 },
                 dismissButton = {
                     TextButton(onClick = { showAddDialog = false }) { Text("Cancel") }
@@ -134,19 +199,24 @@ fun GroupListScreen(viewModel: SplitViewModel, onGroupClick: (Group) -> Unit) {
             )
         }
 
-        // --- THE "DELETE CONFIRMATION" DIALOG ---
         groupToDelete?.let { group ->
             AlertDialog(
                 onDismissRequest = { groupToDelete = null },
-                title = { Text("Delete Group?") },
-                text = { Text("Are you sure you want to delete '${group.name}'? This will remove all members and expenses inside.") },
+                title = { Text("Delete group?") },
+                text = {
+                    Text(
+                        "Delete \"${group.name}\" and all its members and expenses? This cannot be undone."
+                    )
+                },
                 confirmButton = {
                     TextButton(
                         onClick = {
                             viewModel.deleteGroup(group)
                             groupToDelete = null
                         },
-                        colors = ButtonDefaults.textButtonColors(contentColor = Color.Red)
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
                     ) { Text("Delete") }
                 },
                 dismissButton = {
@@ -155,50 +225,138 @@ fun GroupListScreen(viewModel: SplitViewModel, onGroupClick: (Group) -> Unit) {
             )
         }
 
-        // --- NEW "JOIN GROUP" DIALOG ---
         if (showJoinDialog) {
-            var groupCode by remember { mutableStateOf("") }
-            val snackbarHostState = remember { SnackbarHostState() } // For showing messages
-            val scope = rememberCoroutineScope() // For launching snackbar coroutines
-
             AlertDialog(
-                onDismissRequest = { showJoinDialog = false },
-                title = { Text("Join Group") },
+                onDismissRequest = { if (!isJoining) showJoinDialog = false },
+                title = { Text("Join a group") },
                 text = {
-                    Column {
-                        OutlinedTextField(
-                            value = groupCode,
-                            onValueChange = { groupCode = it },
-                            label = { Text("Group Code (e.g., -XYZ123)") },
-                            singleLine = true
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            "Enter the six-character code shared by the group owner.",
+                            style = MaterialTheme.typography.bodyMedium
                         )
-                        // SnackbarHost can be used for messages like "Group not found"
-                        SnackbarHost(hostState = snackbarHostState)
+                        OutlinedTextField(
+                            value = joinCodeInput,
+                            onValueChange = {
+                                joinCodeInput = it.uppercase().filter { char -> char.isLetterOrDigit() }.take(6)
+                            },
+                            label = { Text("Join code") },
+                            placeholder = { Text("A3F9KX") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
+                        )
+                        if (isJoining) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
-                        if (groupCode.isNotBlank()) {
-                            // Call ViewModel to join
+                    Button(
+                        onClick = {
                             scope.launch {
-                                val result = viewModel.joinGroup(groupCode)
-                                if (result) {
-                                    snackbarHostState.showSnackbar("Successfully joined group!")
-                                    showJoinDialog = false
-                                } else {
-                                    snackbarHostState.showSnackbar("Group not found or error joining.")
-                                }
+                                isJoining = true
+                                val joined = viewModel.joinGroupByCode(joinCodeInput)
+                                isJoining = false
+                                if (joined) showJoinDialog = false
                             }
-                        } else {
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Please enter a group code.")
-                            }
-                        }
-                    }) { Text("Join") }
+                        },
+                        enabled = joinCodeInput.length == 6 && !isJoining
+                    ) { Text("Join") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showJoinDialog = false }) { Text("Cancel") }
+                    TextButton(onClick = { showJoinDialog = false }, enabled = !isJoining) {
+                        Text("Cancel")
+                    }
                 }
+            )
+        }
+    }
+}
+
+@Composable
+private fun GroupCard(group: Group, onClick: () -> Unit) {
+    val isOnline = group.isOnline
+    val container = if (isOnline) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    val contentColor = if (isOnline) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    ElevatedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(container),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Groups, contentDescription = null, tint = contentColor)
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(group.name, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = if (isOnline) {
+                        "Synced · code ${group.joinCode ?: "pending"}"
+                    } else {
+                        "Offline · local only"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyGroupsState() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(32.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(88.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.Groups,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(44.dp)
+                )
+            }
+            Text("No groups yet", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                "Create a group to track shared expenses, or join one with a code.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

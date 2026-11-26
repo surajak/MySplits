@@ -3,69 +3,115 @@ package com.SohamProject.mysplits
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.*
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import java.util.Locale
 
-// ---------------------------------------------------------------------------
-// Helper: Generate a QR code Bitmap from any text string
-// ---------------------------------------------------------------------------
+private fun formatMoney(value: Double): String = String.format(Locale.US, "%.2f", value)
+
 fun generateQrBitmap(content: String, size: Int = 512): Bitmap? {
     if (content.isBlank()) return null
     return try {
         val hints = mapOf(EncodeHintType.MARGIN to 1)
-        val bitMatrix = MultiFormatWriter().encode(content, BarcodeFormat.QR_CODE, size, size, hints)
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val matrix = MultiFormatWriter().encode(content, BarcodeFormat.QR_CODE, size, size, hints)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         for (x in 0 until size) {
             for (y in 0 until size) {
-                bmp.setPixel(
+                bitmap.setPixel(
                     x, y,
-                    if (bitMatrix[x, y]) android.graphics.Color.BLACK
+                    if (matrix[x, y]) android.graphics.Color.BLACK
                     else android.graphics.Color.WHITE
                 )
             }
         }
-        bmp
+        bitmap
     } catch (e: Exception) {
         null
     }
 }
 
-// ---------------------------------------------------------------------------
-// Helper: Open Android share sheet with the join text + link
-// ---------------------------------------------------------------------------
-fun shareGroupInvite(context: android.content.Context, groupName: String, remoteId: String) {
-    val joinLink = "https://mysplits.page.link/join?code=$remoteId"
+fun shareGroupInvite(context: android.content.Context, groupName: String, joinCode: String) {
+    if (joinCode.isBlank()) return
+    val joinLink = "https://mysplits.page.link/join?code=$joinCode"
     val shareText = """
         Join my MySplits group "$groupName"!
-        
-        Enter this code in the app: $remoteId
+
+        Enter this code in the app: $joinCode
         Or tap the link: $joinLink
     """.trimIndent()
 
@@ -77,59 +123,53 @@ fun shareGroupInvite(context: android.content.Context, groupName: String, remote
     context.startActivity(Intent.createChooser(intent, "Share invite via…"))
 }
 
-// ---------------------------------------------------------------------------
-// QR Code Dialog
-// ---------------------------------------------------------------------------
 @Composable
-fun QrCodeDialog(groupName: String, remoteId: String, onDismiss: () -> Unit) {
-    val qrBitmap = remember(remoteId) { generateQrBitmap(remoteId) }
+fun QrCodeDialog(groupName: String, joinCode: String, onDismiss: () -> Unit) {
+    val qrBitmap = remember(joinCode) { generateQrBitmap(joinCode) }
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(
-            shape = MaterialTheme.shapes.large,
-            modifier = Modifier.fillMaxWidth()
+        ElevatedCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large
         ) {
             Column(
                 modifier = Modifier.padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Text("Join \"$groupName\"", style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Join \"$groupName\"",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "Scan this QR code or share the code below",
-                    style = MaterialTheme.typography.bodySmall,
+                    "Scan this code or enter it in the app",
+                    style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(20.dp))
 
                 if (qrBitmap != null) {
-                    Image(
+                    androidx.compose.foundation.Image(
                         bitmap = qrBitmap.asImageBitmap(),
-                        contentDescription = "QR code for group $groupName",
+                        contentDescription = "QR code for $groupName",
                         modifier = Modifier.size(220.dp)
                     )
                 } else {
                     Box(
                         Modifier
                             .size(220.dp)
+                            .clip(MaterialTheme.shapes.medium)
                             .background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Could not generate QR", textAlign = TextAlign.Center)
+                        Text("Could not generate QR code")
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(16.dp))
                 Text(
-                    text = "Code: $remoteId",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
+                    joinCode,
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(Modifier.height(16.dp))
                 TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
@@ -140,68 +180,94 @@ fun QrCodeDialog(groupName: String, remoteId: String, onDismiss: () -> Unit) {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Main Screen
-// ---------------------------------------------------------------------------
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Unit) {
-
     val liveGroup by viewModel.getGroup(group.id).collectAsState(initial = group)
+    val syncMessage by viewModel.syncMessage.collectAsState()
 
-    // Safety check: if the group is deleted, go back
-    if (liveGroup == null) {
-        onBack()
+    val currentGroup = liveGroup
+    if (currentGroup == null) {
+        LaunchedEffect(Unit) { onBack() }
         return
     }
-
-    // ✅ START FIREBASE LISTENER — placed correctly inside the Composable
-    LaunchedEffect(group.id) {
-        val currentGroup = viewModel.getGroup(group.id).first()
-        if (currentGroup?.isOnline == true) {
-            viewModel.startListeningToGroup(currentGroup)
-        }
-    }
-
-    BackHandler { onBack() }
-
-    val expensesListState = rememberLazyListState()
-    val groupInfoScrollState = rememberScrollState()
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var isFabVisible by remember { mutableStateOf(true) }
 
     val members by viewModel.getMembers(group.id).collectAsState(initial = emptyList())
     val expenses by viewModel.getExpenses(group.id).collectAsState(initial = emptyList())
     val allPayers by viewModel.getPayers(group.id).collectAsState(initial = emptyList())
     val allShares by viewModel.getGroupShares(group.id).collectAsState(initial = emptyList())
 
+    var selectedTab by remember { mutableIntStateOf(0) }
     var showAddExpenseDialog by remember { mutableStateOf(false) }
     var showAddMemberDialog by remember { mutableStateOf(false) }
     var showSettlementDialog by remember { mutableStateOf(false) }
-    var expenseToDelete by remember { mutableStateOf<Expense?>(null) }
     var showQrDialog by remember { mutableStateOf(false) }
+    var expenseToDelete by remember { mutableStateOf<Expense?>(null) }
 
+    val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+
+    BackHandler(onBack = onBack)
+
+    LaunchedEffect(currentGroup.id, currentGroup.isOnline, currentGroup.remoteId) {
+        if (currentGroup.isOnline) viewModel.startListeningToGroup(currentGroup)
+    }
+
+    DisposableEffect(currentGroup.remoteId) {
+        onDispose { viewModel.stopListeningToGroup(currentGroup.remoteId ?: "") }
+    }
+
+    LaunchedEffect(syncMessage) {
+        syncMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.clearSyncMessage()
+        }
+    }
+
+    val joinCode = currentGroup.joinCode ?: currentGroup.remoteId ?: ""
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(group.name) },
+                title = {
+                    Column {
+                        Text(currentGroup.name, style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            if (currentGroup.isOnline) "Online · live sync" else "Offline · this device only",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
-                    IconButton(onClick = {
-                        PdfExporter.generateAndShare(
-                            context, group, members, expenses, allPayers, allShares, emptyList()
+                    IconButton(
+                        onClick = {
+                            PdfExporter.generateAndShare(
+                                context = context,
+                                group = currentGroup,
+                                members = members,
+                                expenses = expenses,
+                                payers = allPayers,
+                                shares = allShares,
+                                settlements = emptyList()
+                            )
+                        }
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Send,
+                            contentDescription = "Export PDF"
                         )
-                    }) {
-                        Icon(Icons.AutoMirrored.Filled.Send, "Export")
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                )
             )
         },
         bottomBar = {
@@ -209,19 +275,19 @@ fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Un
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    label = { Text("Expenses") },
-                    icon = { Icon(Icons.AutoMirrored.Filled.List, null) }
+                    icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
+                    label = { Text("Expenses") }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    label = { Text("Group Info") },
-                    icon = { Icon(Icons.Default.Info, null) }
+                    icon = { Icon(Icons.Default.Info, contentDescription = null) },
+                    label = { Text("Group info") }
                 )
             }
         },
         floatingActionButton = {
-            AnimatedVisibility(visible = isFabVisible) {
+            AnimatedVisibility(visible = true) {
                 ExtendedFloatingActionButton(
                     onClick = {
                         if (selectedTab == 0) showAddExpenseDialog = true
@@ -230,250 +296,132 @@ fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Un
                     icon = {
                         Icon(
                             if (selectedTab == 0) Icons.Default.Add else Icons.Default.PersonAdd,
-                            null
+                            contentDescription = null
                         )
                     },
-                    text = { Text(if (selectedTab == 0) "Add Expense" else "Add Member") }
+                    text = { Text(if (selectedTab == 0) "Add expense" else "Add member") }
                 )
             }
-        }
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-
             if (selectedTab == 0) {
-                // ----------------------------------------------------------------
-                // TAB 0: EXPENSES
-                // ----------------------------------------------------------------
-                Text(
-                    "Expenses",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(8.dp))
+                Text("Expenses", style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(12.dp))
 
-                LazyColumn(
-                    state = expensesListState,
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(expenses, key = { it.id }) { exp ->
-                        val payersForExp = allPayers.filter { it.expenseId == exp.id }
-                        val payerNames =
-                            payersForExp.mapNotNull { p -> members.find { it.id == p.memberId }?.name }
-
-                        val dismissState = rememberSwipeToDismissBoxState(
-                            confirmValueChange = { newValue ->
-                                if (newValue == SwipeToDismissBoxValue.EndToStart) {
-                                    expenseToDelete = exp
-                                    false
-                                } else false
-                            }
+                if (expenses.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            "No expenses yet. Add the first one to start splitting.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
                         )
-
-                        SwipeToDismissBox(
-                            state = dismissState,
-                            enableDismissFromStartToEnd = false,
-                            backgroundContent = {
-                                Box(
-                                    Modifier
-                                        .fillMaxSize()
-                                        .background(Color.Red.copy(alpha = 0.8f), CardDefaults.shape),
-                                    contentAlignment = Alignment.CenterEnd
-                                ) {
-                                    Icon(
-                                        Icons.Default.Delete, null,
-                                        tint = Color.White,
-                                        modifier = Modifier.padding(end = 16.dp)
-                                    )
-                                }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(items = expenses, key = { it.id }) { expense ->
+                            val payersForExpense = allPayers.filter { it.expenseId == expense.id }
+                            val payerNames = payersForExpense.mapNotNull { payer ->
+                                members.find { it.id == payer.memberId }?.name
                             }
-                        ) {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Row(
-                                    Modifier.padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(exp.description, fontWeight = FontWeight.Bold)
-                                        Text(
-                                            "Paid by ${payerNames.joinToString(", ")}",
-                                            style = MaterialTheme.typography.bodySmall
+
+                            val dismissState = rememberSwipeToDismissBoxState(
+                                confirmValueChange = { value ->
+                                    if (value == SwipeToDismissBoxValue.EndToStart) {
+                                        expenseToDelete = expense
+                                    }
+                                    false
+                                }
+                            )
+
+                            SwipeToDismissBox(
+                                state = dismissState,
+                                enableDismissFromStartToEnd = false,
+                                backgroundContent = {
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .clip(CardDefaults.shape)
+                                            .background(MaterialTheme.colorScheme.errorContainer),
+                                        contentAlignment = Alignment.CenterEnd
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Delete,
+                                            contentDescription = "Delete",
+                                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.padding(end = 20.dp)
                                         )
                                     }
-                                    Text(
-                                        "$${String.format("%.2f", exp.totalAmount)}",
-                                        fontWeight = FontWeight.Bold
-                                    )
                                 }
+                            ) {
+                                ExpenseCard(
+                                    description = expense.description,
+                                    payerNames = payerNames,
+                                    amount = formatMoney(expense.totalAmount)
+                                )
                             }
                         }
                     }
                 }
-
             } else {
-                // ----------------------------------------------------------------
-                // TAB 1: GROUP INFO
-                // ----------------------------------------------------------------
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(groupInfoScrollState)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    SyncCard(
+                        isOnline = currentGroup.isOnline,
+                        onToggle = { viewModel.toggleOnline(currentGroup) }
+                    )
 
-                    // ONLINE SYNC CARD
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (liveGroup?.isOnline == true)
-                                MaterialTheme.colorScheme.tertiaryContainer
-                            else
-                                MaterialTheme.colorScheme.surfaceVariant
+                    if (currentGroup.isOnline && joinCode.isNotBlank()) {
+                        InviteCard(
+                            joinCode = joinCode,
+                            onQr = { showQrDialog = true },
+                            onShare = {
+                                shareGroupInvite(context, currentGroup.name, joinCode)
+                            }
                         )
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Sync Online", fontWeight = FontWeight.Bold)
-                                    Text(
-                                        text = if (liveGroup?.isOnline == true)
-                                            "Code: ${liveGroup?.remoteId}"
-                                        else
-                                            "Offline: Local copy only",
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-                                Switch(
-                                    checked = liveGroup?.isOnline == true,
-                                    onCheckedChange = {
-                                        liveGroup?.let { viewModel.toggleOnline(it) }
-                                    }
-                                )
-                            }
-
-                            if (liveGroup?.isOnline == true && !liveGroup?.remoteId.isNullOrBlank()) {
-                                Spacer(Modifier.height(12.dp))
-                                HorizontalDivider()
-                                Spacer(Modifier.height(12.dp))
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    OutlinedButton(
-                                        onClick = { showQrDialog = true },
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.QrCode,
-                                            contentDescription = "QR Code",
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("QR Code")
-                                    }
-
-                                    Button(
-                                        onClick = {
-                                            shareGroupInvite(
-                                                context = context,
-                                                groupName = liveGroup?.name ?: group.name,
-                                                remoteId = liveGroup?.remoteId ?: ""
-                                            )
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Share,
-                                            contentDescription = "Share",
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Share Link")
-                                    }
-                                }
-                            }
-                        }
                     }
 
-                    // DASHBOARD TABLE
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
-                        )
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            val totalSpent = expenses.sumOf { it.totalAmount }
-                            Text(
-                                "Total Spent: $${String.format("%.2f", totalSpent)}",
-                                fontWeight = FontWeight.Bold
-                            )
-                            Button(
-                                onClick = { showSettlementDialog = true },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp)
-                            ) {
-                                Text("Settle Up")
-                            }
-                            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                            members.forEach { member ->
-                                val myShare =
-                                    allShares.filter { it.memberId == member.id }.sumOf { it.amountOwed }
-                                val myPaid =
-                                    allPayers.filter { it.memberId == member.id }.sumOf { it.amountPaid }
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 4.dp)
-                                ) {
-                                    Text(member.name, Modifier.weight(2f))
-                                    Text(
-                                        String.format("%.0f", myShare),
-                                        Modifier.weight(1f),
-                                        textAlign = TextAlign.End
-                                    )
-                                    Text(
-                                        String.format("%.0f", myPaid),
-                                        Modifier.weight(1f),
-                                        textAlign = TextAlign.End
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    SummaryCard(
+                        totalSpent = formatMoney(expenses.sumOf { it.totalAmount }),
+                        members = members,
+                        allShares = allShares,
+                        allPayers = allPayers,
+                        onSettle = { showSettlementDialog = true }
+                    )
 
-                    Spacer(Modifier.height(16.dp))
-                    Text("Members List", style = MaterialTheme.typography.titleMedium)
-                    members.forEach { m ->
+                    Text("Members", style = MaterialTheme.typography.titleMedium)
+                    members.forEach { member ->
                         AssistChip(
                             onClick = {},
-                            label = { Text("${m.name} (x${m.defaultWeight})") },
-                            modifier = Modifier.padding(vertical = 2.dp)
+                            label = { Text("${member.name} · x${formatMoney(member.defaultWeight)}") },
+                            modifier = Modifier.fillMaxWidth()
                         )
+                        Spacer(Modifier.height(4.dp))
                     }
                 }
             }
         }
 
-        // ----------------------------------------------------------------
-        // DIALOGS
-        // ----------------------------------------------------------------
-
         if (showAddExpenseDialog) {
             AddExpenseDialog(
                 members = members,
                 onDismiss = { showAddExpenseDialog = false },
-                onConfirm = { desc, amount, pMap, iMap ->
-                    viewModel.addExpense(group.id, desc, amount, pMap, iMap)
+                onConfirm = { description, amount, payers, involved ->
+                    viewModel.addExpense(group.id, description, amount, payers, involved)
                     showAddExpenseDialog = false
                 }
             )
@@ -489,17 +437,21 @@ fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Un
             )
         }
 
-        if (expenseToDelete != null) {
+        expenseToDelete?.let { expense ->
             AlertDialog(
                 onDismissRequest = { expenseToDelete = null },
-                title = { Text("Delete Expense?") },
+                title = { Text("Delete expense?") },
+                text = { Text("Remove \"${expense.description}\" from this group?") },
                 confirmButton = {
-                    TextButton(onClick = {
-                        viewModel.deleteExpense(expenseToDelete!!.id)
-                        expenseToDelete = null
-                    }) {
-                        Text("Delete", color = Color.Red)
-                    }
+                    TextButton(
+                        onClick = {
+                            viewModel.deleteExpense(expense)
+                            expenseToDelete = null
+                        },
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
+                    ) { Text("Delete") }
                 },
                 dismissButton = {
                     TextButton(onClick = { expenseToDelete = null }) { Text("Cancel") }
@@ -508,31 +460,177 @@ fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Un
         }
 
         if (showSettlementDialog) {
-            val settlementPlan by viewModel.getSettlementPlan(group.id).collectAsState(initial = emptyList())
+            val settlementPlan by viewModel.getSettlementPlan(group.id)
+                .collectAsState(initial = emptyList())
             AlertDialog(
                 onDismissRequest = { showSettlementDialog = false },
+                title = { Text("Settlement plan") },
+                text = {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (settlementPlan.isEmpty()) {
+                            Text("Everyone is even. No payments needed.")
+                        } else {
+                            settlementPlan.forEach { settlement ->
+                                Text(
+                                    "${settlement.fromName} pays ${settlement.toName}: $${formatMoney(settlement.amount)}",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+                },
                 confirmButton = {
                     TextButton(onClick = { showSettlementDialog = false }) { Text("Done") }
-                },
-                title = { Text("Settlement Plan") },
-                text = {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        settlementPlan.forEach { s ->
-                            Text("${s.fromName} pays ${s.toName}: $${String.format("%.2f", s.amount)}")
-                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                        }
-                        if (settlementPlan.isEmpty()) Text("No debts to settle!")
-                    }
                 }
             )
         }
 
         if (showQrDialog) {
             QrCodeDialog(
-                groupName = liveGroup?.name ?: group.name,
-                remoteId = liveGroup?.remoteId ?: "",
+                groupName = currentGroup.name,
+                joinCode = joinCode,
                 onDismiss = { showQrDialog = false }
             )
+        }
+    }
+}
+
+@Composable
+private fun ExpenseCard(description: String, payerNames: List<String>, amount: String) {
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.List,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(description, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (payerNames.isEmpty()) "No payer recorded" else "Paid by ${payerNames.joinToString(", ")}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                "$$amount",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+private fun SyncCard(isOnline: Boolean, onToggle: (Boolean) -> Unit) {
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Sync with other devices", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (isOnline) "Shared with your group members" else "Data stays on this device",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = isOnline, onCheckedChange = onToggle)
+            }
+        }
+    }
+}
+
+@Composable
+private fun InviteCard(joinCode: String, onQr: () -> Unit, onShare: () -> Unit) {
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        )
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text("Invite code", style = MaterialTheme.typography.titleMedium)
+            Text(
+                joinCode,
+                style = MaterialTheme.typography.displaySmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            Text(
+                "Share this code only with people you trust.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onQr, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.QrCode, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("QR code")
+                }
+                Button(onClick = onShare, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Share")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryCard(
+    totalSpent: String,
+    members: List<Member>,
+    allShares: List<ExpenseShare>,
+    allPayers: List<ExpensePayer>,
+    onSettle: () -> Unit
+) {
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text("Summary", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Total spent: $$totalSpent",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = onSettle, modifier = Modifier.fillMaxWidth()) {
+                Text("Settle up")
+            }
+            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+            members.forEach { member ->
+                val owed = allShares.filter { it.memberId == member.id }.sumOf { it.amountOwed }
+                val paid = allPayers.filter { it.memberId == member.id }.sumOf { it.amountPaid }
+                val balance = paid - owed
+                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Text(member.name, modifier = Modifier.weight(2f))
+                    Text(
+                        "${if (balance >= 0) "+" else "-"}$${formatMoney(kotlin.math.abs(balance))}",
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.End,
+                        color = if (balance >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                }
+            }
         }
     }
 }
