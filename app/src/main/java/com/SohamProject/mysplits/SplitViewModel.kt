@@ -44,6 +44,9 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
     )
     val userName: StateFlow<String> = _userName
 
+    private val _selfMemberKeys = MutableStateFlow(loadSelfMemberKeys())
+    val selfMemberKeys: StateFlow<Map<Int, String>> = _selfMemberKeys
+
     private val _syncMessage = MutableStateFlow<String?>(null)
     val syncMessage: StateFlow<String?> = _syncMessage
 
@@ -52,6 +55,40 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         if (trimmed.isBlank()) return
         prefs.edit().putString(KEY_USER_NAME, trimmed).apply()
         _userName.value = trimmed
+    }
+
+    fun memberKeyFor(member: Member, groupMembers: List<Member>): String {
+        return memberKeys(groupMembers)[member.id] ?: member.name.trim().ifBlank { "Member" }
+    }
+
+    suspend fun rememberSelfMember(groupId: Int, memberId: Int) = withContext(Dispatchers.IO) {
+        val groupMembers = dao.getMembersForGroupSync(groupId)
+        val member = groupMembers.firstOrNull { it.id == memberId } ?: return@withContext
+        val key = memberKeyFor(member, groupMembers)
+        _selfMemberKeys.value = _selfMemberKeys.value + (groupId to key)
+        prefs.edit()
+            .putString(
+                KEY_SELF_MEMBERS,
+                _selfMemberKeys.value.entries.joinToString(",") { "${it.key}:${it.value}" }
+            )
+            .apply()
+    }
+
+    private fun loadSelfMemberKeys(): Map<Int, String> {
+        return prefs.getString(KEY_SELF_MEMBERS, "").orEmpty()
+            .split(',')
+            .mapNotNull { entry ->
+                val parts = entry.split(':', limit = 2)
+                if (parts.size != 2) return@mapNotNull null
+                val groupId = parts[0].toIntOrNull() ?: return@mapNotNull null
+                val key = parts[1].takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                groupId to key
+            }
+            .toMap()
+    }
+
+    suspend fun getMembersOnce(groupId: Int): List<Member> = withContext(Dispatchers.IO) {
+        dao.getMembersForGroupSync(groupId)
     }
 
     // -------------------------------------------------------------------------
@@ -113,11 +150,21 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addMember(groupId: Int, name: String, weight: Double) {
         viewModelScope.launch(Dispatchers.IO) {
-            dao.insertMember(
-                Member(groupId = groupId, name = name.trim(), defaultWeight = weight.coerceAtLeast(0.1))
-            )
-            uploadIfOnline(groupId)
+            addMemberInternal(groupId, name, weight)
         }
+    }
+
+    suspend fun addSelfAsNewMember(groupId: Int): Int = withContext(Dispatchers.IO) {
+        val name = _userName.value.ifBlank { "You" }
+        addMemberInternal(groupId, name, 1.0)
+    }
+
+    private suspend fun addMemberInternal(groupId: Int, name: String, weight: Double): Int {
+        val memberId = dao.insertMember(
+            Member(groupId = groupId, name = name.trim(), defaultWeight = weight.coerceAtLeast(0.1))
+        ).toInt()
+        uploadIfOnline(groupId)
+        return memberId
     }
 
     fun getExpenses(groupId: Int): Flow<List<Expense>> = dao.getExpensesForGroup(groupId)
@@ -328,11 +375,11 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    suspend fun joinGroupByCode(joinCode: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun joinGroupByCode(joinCode: String): Group? = withContext(Dispatchers.IO) {
         val code = joinCode.trim().uppercase(Locale.US)
         if (code.length != 6) {
             _syncMessage.value = "Enter the six-character join code."
-            return@withContext false
+            return@withContext null
         }
         try {
             ensureSignedIn()
@@ -343,38 +390,38 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
                 .await()
             val groupSnapshot = snapshot.children.firstOrNull() ?: run {
                 _syncMessage.value = "No group found for that code."
-                return@withContext false
+                return@withContext null
             }
-            val remoteId = groupSnapshot.key ?: return@withContext false
+            val remoteId = groupSnapshot.key ?: return@withContext null
             val data = groupSnapshot.getValue(FirebaseGroupData::class.java) ?: run {
                 _syncMessage.value = "Group data could not be read."
-                return@withContext false
+                return@withContext null
             }
             persistRemoteGroup(remoteId, data, code)
         } catch (e: Exception) {
             Log.e(TAG, "Join failed: ${e.javaClass.simpleName}")
             _syncMessage.value = "Could not join. Check the connection."
-            false
+            null
         }
     }
 
     // Kept for groups shared with an old invite link.
-    suspend fun joinGroup(remoteId: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun joinGroup(remoteId: String): Group? = withContext(Dispatchers.IO) {
         val id = remoteId.trim()
-        if (id.isBlank()) return@withContext false
+        if (id.isBlank()) return@withContext null
         try {
             ensureSignedIn()
             val snapshot = firebaseDb.child(id).get().await()
             if (!snapshot.exists()) {
                 _syncMessage.value = "No group found for that ID."
-                return@withContext false
+                return@withContext null
             }
-            val data = snapshot.getValue(FirebaseGroupData::class.java) ?: return@withContext false
+            val data = snapshot.getValue(FirebaseGroupData::class.java) ?: return@withContext null
             persistRemoteGroup(id, data, data.joinCode)
         } catch (e: Exception) {
             Log.e(TAG, "Join by ID failed: ${e.javaClass.simpleName}")
             _syncMessage.value = "Could not join. Check the connection."
-            false
+            null
         }
     }
 
@@ -382,20 +429,19 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         remoteId: String,
         data: FirebaseGroupData,
         fallbackCode: String?
-    ): Boolean {
+    ): Group? {
         if (dao.getAllGroupsSync().any { it.remoteId == remoteId }) {
             _syncMessage.value = "You already joined this group."
-            return false
+            return null
         }
 
-        val newGroupId = dao.insertGroup(
-            Group(
-                name = data.name?.takeIf { it.isNotBlank() } ?: "Joined Group",
-                isOnline = true,
-                remoteId = remoteId,
-                joinCode = data.joinCode?.takeIf { it.length == 6 } ?: fallbackCode
-            )
-        ).toInt()
+        val joinedGroup = Group(
+            name = data.name?.takeIf { it.isNotBlank() } ?: "Joined Group",
+            isOnline = true,
+            remoteId = remoteId,
+            joinCode = data.joinCode?.takeIf { it.length == 6 } ?: fallbackCode
+        )
+        val newGroupId = dao.insertGroup(joinedGroup).toInt()
 
         val keyToLocalId = mutableMapOf<String, Int>()
         data.members.orEmpty().forEachIndexed { index, member ->
@@ -442,7 +488,7 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         _syncMessage.value = "Group joined."
-        return true
+        return joinedGroup.copy(id = newGroupId)
     }
 
     // -------------------------------------------------------------------------
@@ -595,5 +641,6 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         const val TAG = "SplitViewModel"
         const val PREFS_NAME = "mysplits_prefs"
         const val KEY_USER_NAME = "user_name"
+        const val KEY_SELF_MEMBERS = "self_members"
     }
 }

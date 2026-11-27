@@ -74,6 +74,7 @@ fun FriendsScreen(
     val members by viewModel.allMembers.collectAsState()
     val groups by viewModel.allGroups.collectAsState()
     val userName by viewModel.userName.collectAsState()
+    val selfMemberKeys by viewModel.selfMemberKeys.collectAsState()
     var sortMode by remember { mutableStateOf(FriendSort.ALPHABETICAL) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var showGroupPicker by remember { mutableStateOf(false) }
@@ -82,11 +83,19 @@ fun FriendsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    val friends = remember(members, groups, sortMode, userName) {
+    val friends = remember(members, groups, sortMode, userName, selfMemberKeys) {
+        val membersByGroup = members.groupBy { it.groupId }
+        val chosenName = selfMemberKeys.values.firstNotNullOfOrNull { key ->
+            membersByGroup.values.firstNotNullOfOrNull { groupMembers ->
+                groupMembers.firstOrNull { viewModel.memberKeyFor(it, groupMembers) == key }
+                    ?.name?.takeIf { it.isNotBlank() }
+            }
+        }
+        val displayName = chosenName ?: userName
         val selfItem = FriendItem(
             id = Int.MIN_VALUE,
             label = "YOU",
-            groupName = userName.ifBlank { "Add your name in Account" },
+            groupName = displayName.ifBlank { "Add your name in Account" },
             isOffline = false,
             isSelf = true
         )

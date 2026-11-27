@@ -217,10 +217,13 @@ fun GroupDetailsScreen(
     val expenses by viewModel.getExpenses(group.id).collectAsState(initial = emptyList())
     val allPayers by viewModel.getPayers(group.id).collectAsState(initial = emptyList())
     val allShares by viewModel.getGroupShares(group.id).collectAsState(initial = emptyList())
+    val selfMemberKeys by viewModel.selfMemberKeys.collectAsState()
+    val accountName by viewModel.userName.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddExpenseDialog by remember { mutableStateOf(false) }
     var showAddMemberDialog by remember { mutableStateOf(false) }
+    var showChooseSelfDialog by remember { mutableStateOf(false) }
     var showSettlementDialog by remember { mutableStateOf(false) }
     var showQrDialog by remember { mutableStateOf(false) }
     var expenseToDelete by remember { mutableStateOf<Expense?>(null) }
@@ -481,14 +484,33 @@ fun GroupDetailsScreen(
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.weight(1f)
                         )
+                        if (currentGroup.isOnline && selfMemberKeys[currentGroup.id] == null) {
+                            TextButton(onClick = { showChooseSelfDialog = true }) {
+                                Text("Choose yourself")
+                            }
+                        }
                         Button(onClick = { showAddMemberDialog = true }) {
                             Text("Add member")
                         }
                     }
                     members.forEach { member ->
+                        val isYou = selfMemberKeys[currentGroup.id] ==
+                            viewModel.memberKeyFor(member, members)
                         AssistChip(
-                            onClick = {},
-                            label = { Text("${member.name} · x${formatMoney(member.defaultWeight)}") },
+                            onClick = {
+                                if (currentGroup.isOnline) {
+                                    scope.launch {
+                                        viewModel.rememberSelfMember(currentGroup.id, member.id)
+                                        snackbarHostState.showSnackbar("You are ${member.name}")
+                                    }
+                                }
+                            },
+                            label = {
+                                Text(
+                                    "${member.name} · x${formatMoney(member.defaultWeight)}" +
+                                        if (isYou) " · YOU" else ""
+                                )
+                            },
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(Modifier.height(4.dp))
@@ -516,6 +538,30 @@ fun GroupDetailsScreen(
                     viewModel.addMember(group.id, name, weight)
                     showAddMemberDialog = false
                 }
+            )
+        }
+
+        if (showChooseSelfDialog) {
+            ChooseSelfDialog(
+                group = currentGroup,
+                members = members,
+                accountName = accountName,
+                onChooseExisting = { member ->
+                    showChooseSelfDialog = false
+                    scope.launch {
+                        viewModel.rememberSelfMember(currentGroup.id, member.id)
+                        snackbarHostState.showSnackbar("You are ${member.name} in ${currentGroup.name}")
+                    }
+                },
+                onAddNew = {
+                    scope.launch {
+                        val memberId = viewModel.addSelfAsNewMember(currentGroup.id)
+                        viewModel.rememberSelfMember(currentGroup.id, memberId)
+                        showChooseSelfDialog = false
+                        snackbarHostState.showSnackbar("Added you to ${currentGroup.name}")
+                    }
+                },
+                onDismiss = { showChooseSelfDialog = false }
             )
         }
 

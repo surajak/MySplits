@@ -82,12 +82,15 @@ fun GroupListScreen(
 ) {
     val groups by viewModel.allGroups.collectAsState()
     val syncMessage by viewModel.syncMessage.collectAsState()
+    val accountName by viewModel.userName.collectAsState()
 
     var showAddDialog by remember { mutableStateOf(false) }
     var showJoinDialog by remember { mutableStateOf(false) }
     var joinCodeInput by remember { mutableStateOf("") }
     var isJoining by remember { mutableStateOf(false) }
     var groupToDelete by remember { mutableStateOf<Group?>(null) }
+    var identityGroup by remember { mutableStateOf<Group?>(null) }
+    var identityMembers by remember { mutableStateOf<List<Member>>(emptyList()) }
 
     val listState = rememberLazyListState()
     val actionsVisible by remember {
@@ -348,7 +351,11 @@ fun GroupListScreen(
                                 isJoining = true
                                 val joined = viewModel.joinGroupByCode(joinCodeInput)
                                 isJoining = false
-                                if (joined) showJoinDialog = false
+                                if (joined != null) {
+                                    identityMembers = viewModel.getMembersOnce(joined.id)
+                                    showJoinDialog = false
+                                    identityGroup = joined
+                                }
                             }
                         },
                         enabled = joinCodeInput.length == 6 && !isJoining
@@ -357,6 +364,29 @@ fun GroupListScreen(
                 dismissButton = {
                     TextButton(onClick = { showJoinDialog = false }, enabled = !isJoining) {
                         Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        identityGroup?.let { group ->
+            ChooseSelfDialog(
+                group = group,
+                members = identityMembers,
+                accountName = accountName,
+                onChooseExisting = { member ->
+                    identityGroup = null
+                    scope.launch {
+                        viewModel.rememberSelfMember(group.id, member.id)
+                        snackbarHostState.showSnackbar("You are ${member.name} in ${group.name}")
+                    }
+                },
+                onAddNew = {
+                    scope.launch {
+                        val memberId = viewModel.addSelfAsNewMember(group.id)
+                        viewModel.rememberSelfMember(group.id, memberId)
+                        identityGroup = null
+                        snackbarHostState.showSnackbar("Added you to ${group.name}")
                     }
                 }
             )
