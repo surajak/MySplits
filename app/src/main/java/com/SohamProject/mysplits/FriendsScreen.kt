@@ -99,17 +99,23 @@ fun FriendsScreen(
             isOffline = false,
             isSelf = true
         )
+        fun isSelfMember(member: Member): Boolean {
+            val groupMembers = membersByGroup[member.groupId].orEmpty()
+            return selfMemberKeys[member.groupId] == viewModel.memberKeyFor(member, groupMembers)
+        }
+
+        val visibleMembers = members.filterNot { isSelfMember(it) }
         val groupMap = groups.associateBy { it.id }
-        val normalized = members.associateWith { it.name.trim().lowercase() }
+        val normalized = visibleMembers.associateWith { it.name.trim().lowercase() }
         val counts = normalized.values.groupingBy { it }.eachCount()
         val ordinals = mutableMapOf<String, Int>()
 
-        members.sortedBy { it.id }.forEach { member ->
+        visibleMembers.sortedBy { it.id }.forEach { member ->
             val key = normalized[member] ?: member.name.trim().lowercase()
             ordinals[key] = (ordinals[key] ?: 0) + 1
         }
 
-        val items = members.map { member ->
+        val items = visibleMembers.map { member ->
             val base = member.name.trim().ifBlank { "Friend" }
             val key = normalized[member] ?: base.lowercase()
             val ordinal = ordinals[key] ?: 1
