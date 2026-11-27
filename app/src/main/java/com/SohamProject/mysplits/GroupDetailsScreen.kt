@@ -497,6 +497,7 @@ fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Un
         if (showAddExpenseDialog) {
             AddExpenseDialog(
                 members = members,
+                groupName = currentGroup.name,
                 onDismiss = { showAddExpenseDialog = false },
                 onConfirm = { description, amount, payers, involved ->
                     viewModel.addExpense(group.id, description, amount, payers, involved)
