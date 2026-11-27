@@ -329,37 +329,17 @@ fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Un
             }
         },
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
-                    label = { Text("Expenses") }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Default.Info, contentDescription = null) },
-                    label = { Text("Group info") }
-                )
-            }
-        },
-        floatingActionButton = {
-            AnimatedVisibility(visible = true) {
-                ExtendedFloatingActionButton(
-                    onClick = {
-                        if (selectedTab == 0) showAddExpenseDialog = true
-                        else showAddMemberDialog = true
-                    },
-                    icon = {
-                        Icon(
-                            if (selectedTab == 0) Icons.Default.Add else Icons.Default.PersonAdd,
-                            contentDescription = null
-                        )
-                    },
-                    text = { Text(if (selectedTab == 0) "Add expense" else "Add member") }
-                )
-            }
+            MySplitsBottomBar(
+                activeTab = BottomTab.GROUPS,
+                onTabSelected = { tab ->
+                    if (tab != BottomTab.GROUPS) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("${tab.name.lowercase()} coming soon")
+                        }
+                    }
+                },
+                onAddExpense = { showAddExpenseDialog = true }
+            )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
@@ -370,6 +350,9 @@ fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Un
                 .padding(horizontal = 16.dp)
                 .padding(top = 28.dp, bottom = 12.dp)
         ) {
+            GroupSectionTabs(selectedTab = selectedTab, onSelect = { selectedTab = it })
+            Spacer(Modifier.height(12.dp))
+
             if (selectedTab == 0) {
                 ActionPillRow(
                     onSettle = { showSettlementDialog = true },
@@ -481,7 +464,19 @@ fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Un
                         onSettle = { showSettlementDialog = true }
                     )
 
-                    Text("Members", style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Members",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(onClick = { showAddMemberDialog = true }) {
+                            Text("Add member")
+                        }
+                    }
                     members.forEach { member ->
                         AssistChip(
                             onClick = {},
@@ -586,6 +581,35 @@ fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Un
                     }
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun GroupSectionTabs(selectedTab: Int, onSelect: (Int) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        listOf("Expenses" to 0, "Group info" to 1).forEach { (label, index) ->
+            val selected = selectedTab == index
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surfaceVariant
+                    )
+                    .clickable { onSelect(index) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

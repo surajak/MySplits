@@ -134,6 +134,23 @@ fun GroupListScreen(viewModel: SplitViewModel, onGroupClick: (Group) -> Unit) {
                 )
             )
         },
+        bottomBar = {
+            MySplitsBottomBar(
+                activeTab = BottomTab.GROUPS,
+                onTabSelected = { tab ->
+                    if (tab != BottomTab.GROUPS) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("${tab.name.lowercase()} coming soon")
+                        }
+                    }
+                },
+                onAddExpense = {
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Open a group to add an expense")
+                    }
+                }
+            )
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             AnimatedVisibility(visible = actionsVisible) {
