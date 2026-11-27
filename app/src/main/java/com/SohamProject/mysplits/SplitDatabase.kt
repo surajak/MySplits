@@ -44,7 +44,7 @@ interface SplitDao {
     @Query("SELECT expense_shares.* FROM expense_shares INNER JOIN expenses ON expense_shares.expenseId = expenses.id WHERE expenses.groupId = :groupId")
     fun getGroupSharesFlow(groupId: Int): Flow<List<ExpenseShare>>
 
-    @Query("SELECT * FROM members WHERE groupId = :groupId")
+    @Query("SELECT * FROM members WHERE groupId = :groupId ORDER BY id ASC")
     fun getMembersForGroup(groupId: Int): Flow<List<Member>>
 
     @Insert
@@ -92,7 +92,7 @@ interface SplitDao {
     @Query("SELECT * FROM expense_shares WHERE expenseId = :expenseId")
     suspend fun getSharesForExpenseSync(expenseId: Int): List<ExpenseShare>
 
-    @Query("SELECT * FROM members WHERE groupId = :groupId")
+    @Query("SELECT * FROM members WHERE groupId = :groupId ORDER BY id ASC")
     suspend fun getMembersForGroupSync(groupId: Int): List<Member>
 
     @Query("SELECT * FROM expenses WHERE groupId = :groupId")

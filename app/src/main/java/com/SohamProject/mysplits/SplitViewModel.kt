@@ -136,7 +136,17 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addGroup(name: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            dao.insertGroup(Group(name = name.trim(), isOnline = false))
+            val groupId = dao.insertGroup(
+                Group(name = name.trim(), isOnline = false)
+            ).toInt()
+            val memberId = dao.insertMember(
+                Member(
+                    groupId = groupId,
+                    name = _userName.value.ifBlank { "You" },
+                    defaultWeight = 1.0
+                )
+            ).toInt()
+            rememberSelfMember(groupId, memberId)
         }
     }
 
