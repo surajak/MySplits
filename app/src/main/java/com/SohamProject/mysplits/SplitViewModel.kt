@@ -1,6 +1,7 @@
 package com.SohamProject.mysplits
 
 import android.app.Application
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -25,6 +26,8 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
     private val firebaseDb = com.google.firebase.database.FirebaseDatabase
         .getInstance()
         .getReference("groups")
+    private val prefs = application.applicationContext
+        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val secureRandom = SecureRandom()
     private val activeListeners = mutableMapOf<String, com.google.firebase.database.ValueEventListener>()
@@ -36,8 +39,20 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
     val allMembers: StateFlow<List<Member>> = dao.getAllMembers()
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
+    private val _userName = MutableStateFlow(
+        prefs.getString(KEY_USER_NAME, "").orEmpty().trim()
+    )
+    val userName: StateFlow<String> = _userName
+
     private val _syncMessage = MutableStateFlow<String?>(null)
     val syncMessage: StateFlow<String?> = _syncMessage
+
+    fun setUserName(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) return
+        prefs.edit().putString(KEY_USER_NAME, trimmed).apply()
+        _userName.value = trimmed
+    }
 
     // -------------------------------------------------------------------------
     // Auth
@@ -578,5 +593,7 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val TAG = "SplitViewModel"
+        const val PREFS_NAME = "mysplits_prefs"
+        const val KEY_USER_NAME = "user_name"
     }
 }

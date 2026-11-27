@@ -143,7 +143,7 @@ fun GroupListScreen(
             MySplitsBottomBar(
                 activeTab = activeTab,
                 onTabSelected = { tab ->
-                    if (tab == BottomTab.FRIENDS || tab == BottomTab.GROUPS) {
+                    if (tab.isImplemented) {
                         onTabSelected(tab)
                     } else {
                         scope.launch {

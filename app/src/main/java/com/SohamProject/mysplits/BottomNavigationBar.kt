@@ -40,6 +40,9 @@ import com.SohamProject.mysplits.ui.theme.MintSoft
 
 enum class BottomTab { FRIENDS, GROUPS, ACTIVITY, ACCOUNT }
 
+val BottomTab.isImplemented: Boolean
+    get() = this != BottomTab.ACTIVITY
+
 @Composable
 fun MySplitsBottomBar(
     activeTab: BottomTab,

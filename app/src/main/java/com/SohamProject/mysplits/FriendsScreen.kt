@@ -49,7 +49,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.SohamProject.mysplits.ui.theme.Mint
 import com.SohamProject.mysplits.ui.theme.MintDark
+import com.SohamProject.mysplits.ui.theme.MintSoft
 import kotlinx.coroutines.launch
 
 private enum class FriendSort { ALPHABETICAL, LATEST }
@@ -58,7 +60,8 @@ private data class FriendItem(
     val id: Int,
     val label: String,
     val groupName: String,
-    val isOffline: Boolean
+    val isOffline: Boolean,
+    val isSelf: Boolean = false
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,6 +73,7 @@ fun FriendsScreen(
 ) {
     val members by viewModel.allMembers.collectAsState()
     val groups by viewModel.allGroups.collectAsState()
+    val userName by viewModel.userName.collectAsState()
     var sortMode by remember { mutableStateOf(FriendSort.ALPHABETICAL) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var showGroupPicker by remember { mutableStateOf(false) }
@@ -78,7 +82,14 @@ fun FriendsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    val friends = remember(members, groups, sortMode) {
+    val friends = remember(members, groups, sortMode, userName) {
+        val selfItem = FriendItem(
+            id = Int.MIN_VALUE,
+            label = "YOU",
+            groupName = userName.ifBlank { "Add your name in Account" },
+            isOffline = false,
+            isSelf = true
+        )
         val groupMap = groups.associateBy { it.id }
         val normalized = members.associateWith { it.name.trim().lowercase() }
         val counts = normalized.values.groupingBy { it }.eachCount()
@@ -103,11 +114,12 @@ fun FriendsScreen(
             )
         }
 
-        when (sortMode) {
+        val sortedItems = when (sortMode) {
             FriendSort.ALPHABETICAL ->
                 items.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
             FriendSort.LATEST -> items.sortedByDescending { it.id }
         }
+        listOf(selfItem) + sortedItems
     }
 
     Scaffold(
@@ -168,7 +180,7 @@ fun FriendsScreen(
             MySplitsBottomBar(
                 activeTab = activeTab,
                 onTabSelected = { tab ->
-                    if (tab == BottomTab.FRIENDS || tab == BottomTab.GROUPS) {
+                    if (tab.isImplemented) {
                         onTabSelected(tab)
                     } else {
                         scope.launch {
@@ -203,8 +215,12 @@ fun FriendsScreen(
                     FriendCard(
                         friend = friend,
                         onClick = {
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Friend details coming soon")
+                            if (friend.isSelf) {
+                                onTabSelected(BottomTab.ACCOUNT)
+                            } else {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Friend details coming soon")
+                                }
                             }
                         }
                     )
@@ -261,7 +277,8 @@ private fun FriendCard(friend: FriendItem, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = if (friend.isSelf) MintSoft
+            else MaterialTheme.colorScheme.surface
         )
     ) {
         Row(
@@ -272,25 +289,35 @@ private fun FriendCard(friend: FriendItem, onClick: () -> Unit) {
                 modifier = Modifier
                     .size(56.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(
+                        if (friend.isSelf) Mint
+                        else MaterialTheme.colorScheme.primaryContainer
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    friend.label.take(1).uppercase(),
+                    if (friend.isSelf) "Y" else friend.label.take(1).uppercase(),
                     style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    color = if (friend.isSelf) androidx.compose.ui.graphics.Color.White
+                    else MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(friend.label, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    friend.label,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (friend.isSelf) MintDark
+                    else MaterialTheme.colorScheme.onSurface
+                )
                 Text(
                     friend.groupName,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    "Balance breakdown coming soon",
+                    if (friend.isSelf) "Tap to edit in Account"
+                    else "Balance breakdown coming soon",
                     style = MaterialTheme.typography.labelSmall,
                     color = MintDark
                 )
