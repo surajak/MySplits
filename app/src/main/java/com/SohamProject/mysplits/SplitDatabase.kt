@@ -32,6 +32,12 @@ interface SplitDao {
     @Query("SELECT * FROM members")
     fun getAllMembers(): Flow<List<Member>>
 
+    @Query("SELECT * FROM members")
+    suspend fun getAllMembersSync(): List<Member>
+
+    @Query("SELECT * FROM members WHERE personId = :personId")
+    suspend fun getMembersByPersonIdSync(personId: String): List<Member>
+
     @Query("SELECT * FROM members WHERE name = :memberName LIMIT 1")
     suspend fun getMemberByNameSync(memberName: String?): Member?
 
@@ -103,11 +109,14 @@ interface SplitDao {
 
     @Update
     suspend fun updateGroup(group: Group)
+
+    @Update
+    suspend fun updateMember(member: Member)
 }
 
 @Database(
     entities = [Group::class, Member::class, Expense::class, ExpensePayer::class, ExpenseShare::class],
-    version = 2
+    version = 3
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun splitDao(): SplitDao
@@ -123,6 +132,19 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "ALTER TABLE `members` ADD COLUMN `personId` TEXT NOT NULL DEFAULT ''"
+                )
+                database.execSQL(
+                    "UPDATE `members` SET `personId` = " +
+                        "CASE WHEN trim(`name`) = '' THEN 'p_friend' " +
+                        "ELSE 'p_' || lower(trim(`name`)) END"
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -130,7 +152,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "split_database"
                 )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
                 INSTANCE = instance
                 instance

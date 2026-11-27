@@ -219,7 +219,7 @@ fun GroupDetailsScreen(
     val expenses by viewModel.getExpenses(group.id).collectAsState(initial = emptyList())
     val allPayers by viewModel.getPayers(group.id).collectAsState(initial = emptyList())
     val allShares by viewModel.getGroupShares(group.id).collectAsState(initial = emptyList())
-    val selfMemberKeys by viewModel.selfMemberKeys.collectAsState()
+    val selfPersonIds by viewModel.selfPersonIds.collectAsState()
     val accountName by viewModel.userName.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -487,7 +487,7 @@ fun GroupDetailsScreen(
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.weight(1f)
                         )
-                        if (currentGroup.isOnline && selfMemberKeys[currentGroup.id] == null) {
+                        if (currentGroup.isOnline && selfPersonIds[currentGroup.id] == null) {
                             TextButton(onClick = { showChooseSelfDialog = true }) {
                                 Text("Choose yourself")
                             }
@@ -497,8 +497,8 @@ fun GroupDetailsScreen(
                         }
                     }
                     members.forEach { member ->
-                        val isYou = selfMemberKeys[currentGroup.id] ==
-                            viewModel.memberKeyFor(member, members)
+                        val isYou = selfPersonIds[currentGroup.id] ==
+                            viewModel.personIdOf(member)
                         AssistChip(
                             onClick = {
                                 if (currentGroup.isOnline) {
@@ -536,12 +536,14 @@ fun GroupDetailsScreen(
 
         if (showMemberPickerDialog) {
             PickMemberDialog(
-                candidates = allMembers.filterNot { it.groupId == currentGroup.id },
+                candidates = allMembers
+                    .filterNot { it.groupId == currentGroup.id }
+                    .distinctBy { viewModel.personIdOf(it) },
                 groupNames = allGroups.associateBy { it.id }.mapValues { it.value.name },
                 onPick = { member ->
-                    viewModel.addMember(currentGroup.id, member.name, member.defaultWeight)
                     showMemberPickerDialog = false
                     scope.launch {
+                        viewModel.addExistingMember(currentGroup.id, member)
                         snackbarHostState.showSnackbar("Added ${member.name} to ${currentGroup.name}")
                     }
                 },

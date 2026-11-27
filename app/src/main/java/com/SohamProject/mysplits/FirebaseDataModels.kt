@@ -11,7 +11,9 @@ data class FirebaseMember(
     val name: String? = null,
     val defaultWeight: Double = 1.0,
     // Stable key within one group. Old data falls back to the member name.
-    val memberKey: String? = null
+    val memberKey: String? = null,
+    // Stable identity across groups. Old data falls back to the member name.
+    val personId: String? = null
 )
 
 data class FirebaseExpense(

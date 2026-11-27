@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -58,6 +59,7 @@ private enum class FriendSort { ALPHABETICAL, LATEST }
 
 private data class FriendItem(
     val id: Int,
+    val personId: String,
     val label: String,
     val groupName: String,
     val isOffline: Boolean,
@@ -74,60 +76,52 @@ fun FriendsScreen(
     val members by viewModel.allMembers.collectAsState()
     val groups by viewModel.allGroups.collectAsState()
     val userName by viewModel.userName.collectAsState()
-    val selfMemberKeys by viewModel.selfMemberKeys.collectAsState()
+    val selfPersonIds by viewModel.selfPersonIds.collectAsState()
     var sortMode by remember { mutableStateOf(FriendSort.ALPHABETICAL) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var showGroupPicker by remember { mutableStateOf(false) }
     var pendingGroup by remember { mutableStateOf<Group?>(null) }
     var showAddMember by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<FriendItem?>(null) }
+    var renameInput by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    val friends = remember(members, groups, sortMode, userName, selfMemberKeys) {
-        val membersByGroup = members.groupBy { it.groupId }
-        val chosenName = selfMemberKeys.values.firstNotNullOfOrNull { key ->
-            membersByGroup.values.firstNotNullOfOrNull { groupMembers ->
-                groupMembers.firstOrNull { viewModel.memberKeyFor(it, groupMembers) == key }
-                    ?.name?.takeIf { it.isNotBlank() }
-            }
-        }
+    val friends = remember(members, groups, sortMode, userName, selfPersonIds) {
+        val groupMap = groups.associateBy { it.id }
+        val chosenName = members.firstOrNull { member ->
+            viewModel.personIdOf(member) in selfPersonIds.values
+        }?.name
         val displayName = chosenName ?: userName
         val selfItem = FriendItem(
             id = Int.MIN_VALUE,
+            personId = "",
             label = "YOU",
             groupName = displayName.ifBlank { "Add your name in Account" },
             isOffline = false,
             isSelf = true
         )
-        fun isSelfMember(member: Member): Boolean {
-            val groupMembers = membersByGroup[member.groupId].orEmpty()
-            return selfMemberKeys[member.groupId] == viewModel.memberKeyFor(member, groupMembers)
-        }
 
-        val visibleMembers = members.filterNot { isSelfMember(it) }
-        val groupMap = groups.associateBy { it.id }
-        val nameKey: (Member) -> String = { it.name.trim().lowercase() }
-        val orderedMembers = visibleMembers.sortedBy { it.id }
-        val counts = orderedMembers.groupingBy(nameKey).eachCount()
-        val ordinals = mutableMapOf<String, Int>()
+        fun isSelfMember(member: Member): Boolean =
+            selfPersonIds[member.groupId] == viewModel.personIdOf(member)
 
-        val labelsById = orderedMembers.associate { member ->
-            val key = nameKey(member)
-            val ordinal = (ordinals[key] ?: 0) + 1
-            ordinals[key] = ordinal
-            val base = member.name.trim().ifBlank { "Friend" }
-            member.id to if ((counts[key] ?: 1) > 1) "$base ($ordinal)" else base
-        }
-
-        val items = visibleMembers.map { member ->
-            val group = groupMap[member.groupId]
-            FriendItem(
-                id = member.id,
-                label = labelsById[member.id] ?: member.name.trim().ifBlank { "Friend" },
-                groupName = group?.name ?: "Unknown group",
-                isOffline = group?.isOnline != true
-            )
-        }
+        val items = members.filterNot { isSelfMember(it) }
+            .groupBy { viewModel.personIdOf(it) }
+            .map { (personId, rows) ->
+                val representative = rows.minBy { it.id }
+                val groupNames = rows
+                    .mapNotNull { groupMap[it.groupId]?.name }
+                    .distinct()
+                    .joinToString(", ")
+                    .ifBlank { "Unknown group" }
+                FriendItem(
+                    id = representative.id,
+                    personId = personId,
+                    label = representative.name,
+                    groupName = groupNames,
+                    isOffline = rows.any { groupMap[it.groupId]?.isOnline != true }
+                )
+            }
 
         val sortedItems = when (sortMode) {
             FriendSort.ALPHABETICAL ->
@@ -233,9 +227,8 @@ fun FriendsScreen(
                             if (friend.isSelf) {
                                 onTabSelected(BottomTab.ACCOUNT)
                             } else {
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Friend details coming soon")
-                                }
+                                renameTarget = friend
+                                renameInput = friend.label
                             }
                         }
                     )
@@ -284,6 +277,61 @@ fun FriendsScreen(
             )
         }
     }
+
+    renameTarget?.let { friend ->
+        RenameFriendDialog(
+            currentName = friend.label,
+            input = renameInput,
+            onInputChange = { renameInput = it },
+            onDismiss = { renameTarget = null },
+            onConfirm = {
+                renameTarget = null
+                scope.launch {
+                    viewModel.renamePerson(friend.personId, renameInput)
+                    snackbarHostState.showSnackbar("Name updated in every group")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun RenameFriendDialog(
+    currentName: String,
+    input: String,
+    onInputChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename $currentName") },
+        text = {
+            Column {
+                Text(
+                    "This name changes in every group where this person appears.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = onInputChange,
+                    label = { Text("Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, enabled = input.isNotBlank()) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }
 
 @Composable
@@ -332,7 +380,7 @@ private fun FriendCard(friend: FriendItem, onClick: () -> Unit) {
                 )
                 Text(
                     if (friend.isSelf) "Tap to edit in Account"
-                    else "Balance breakdown coming soon",
+                    else "Tap to rename",
                     style = MaterialTheme.typography.labelSmall,
                     color = MintDark
                 )

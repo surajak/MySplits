@@ -33,7 +33,9 @@ data class Member(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val groupId: Int,
     val name: String,
-    val defaultWeight: Double = 1.0
+    val defaultWeight: Double = 1.0,
+    // Same person across groups. Empty only for rows created before version 3.
+    val personId: String = ""
 )
 
 // 3. THE EXPENSE (Updated)

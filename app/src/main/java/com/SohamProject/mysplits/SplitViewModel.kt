@@ -19,6 +19,7 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.security.SecureRandom
 import java.util.Locale
+import java.util.UUID
 
 class SplitViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -44,47 +45,97 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
     )
     val userName: StateFlow<String> = _userName
 
-    private val _selfMemberKeys = MutableStateFlow(loadSelfMemberKeys())
-    val selfMemberKeys: StateFlow<Map<Int, String>> = _selfMemberKeys
+    private val _selfPersonIds = MutableStateFlow(loadSelfPersonIds())
+    val selfPersonIds: StateFlow<Map<Int, String>> = _selfPersonIds
 
     private val _syncMessage = MutableStateFlow<String?>(null)
     val syncMessage: StateFlow<String?> = _syncMessage
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            migrateLegacySelfMembers()
+            normalizeDuplicateNames()
+        }
+    }
 
     fun setUserName(name: String) {
         val trimmed = name.trim()
         if (trimmed.isBlank()) return
         prefs.edit().putString(KEY_USER_NAME, trimmed).apply()
         _userName.value = trimmed
+
+        viewModelScope.launch(Dispatchers.IO) {
+            _selfPersonIds.value.values.distinct().forEach { personId ->
+                dao.getMembersByPersonIdSync(personId).forEach { member ->
+                    dao.updateMember(member.copy(name = trimmed))
+                }
+            }
+            normalizeDuplicateNames()
+        }
     }
 
-    fun memberKeyFor(member: Member, groupMembers: List<Member>): String {
-        return memberKeys(groupMembers)[member.id] ?: member.name.trim().ifBlank { "Member" }
+    fun personIdOf(member: Member): String {
+        return member.personId.takeIf { it.isNotBlank() }
+            ?: "p_${member.name.trim().lowercase(Locale.US).ifBlank { "friend" }}"
     }
+
+    private fun newPersonId(): String =
+        "p_" + UUID.randomUUID().toString().replace("-", "").take(16)
 
     suspend fun rememberSelfMember(groupId: Int, memberId: Int) = withContext(Dispatchers.IO) {
-        val groupMembers = dao.getMembersForGroupSync(groupId)
-        val member = groupMembers.firstOrNull { it.id == memberId } ?: return@withContext
-        val key = memberKeyFor(member, groupMembers)
-        _selfMemberKeys.value = _selfMemberKeys.value + (groupId to key)
+        val member = dao.getMembersForGroupSync(groupId)
+            .firstOrNull { it.id == memberId } ?: return@withContext
+        rememberSelfPerson(groupId, personIdOf(member))
+    }
+
+    private fun rememberSelfPerson(groupId: Int, personId: String) {
+        _selfPersonIds.value = _selfPersonIds.value + (groupId to personId)
+        saveSelfPersonIds()
+    }
+
+    private fun saveSelfPersonIds() {
         prefs.edit()
             .putString(
-                KEY_SELF_MEMBERS,
-                _selfMemberKeys.value.entries.joinToString(",") { "${it.key}:${it.value}" }
+                KEY_SELF_PERSON_IDS,
+                _selfPersonIds.value.entries.joinToString(",") { "${it.key}:${it.value}" }
             )
             .apply()
     }
 
-    private fun loadSelfMemberKeys(): Map<Int, String> {
-        return prefs.getString(KEY_SELF_MEMBERS, "").orEmpty()
+    private fun loadSelfPersonIds(): Map<Int, String> {
+        return prefs.getString(KEY_SELF_PERSON_IDS, "").orEmpty()
             .split(',')
             .mapNotNull { entry ->
                 val parts = entry.split(':', limit = 2)
                 if (parts.size != 2) return@mapNotNull null
                 val groupId = parts[0].toIntOrNull() ?: return@mapNotNull null
-                val key = parts[1].takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                groupId to key
+                val personId = parts[1].takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                groupId to personId
             }
             .toMap()
+    }
+
+    private suspend fun migrateLegacySelfMembers() = withContext(Dispatchers.IO) {
+        if (prefs.contains(KEY_SELF_PERSON_IDS)) return@withContext
+        val resolved = mutableMapOf<Int, String>()
+
+        prefs.getString(KEY_SELF_MEMBERS, "").orEmpty()
+            .split(',')
+            .forEach { entry ->
+                val parts = entry.split(':', limit = 2)
+                if (parts.size != 2) return@forEach
+                val groupId = parts[0].toIntOrNull() ?: return@forEach
+                val legacyKey = parts[1]
+                val members = dao.getMembersForGroupSync(groupId)
+                val memberId = memberKeys(members).entries
+                    .firstOrNull { it.value == legacyKey }?.key ?: return@forEach
+                resolved[groupId] = personIdOf(members.first { it.id == memberId })
+            }
+
+        if (resolved.isNotEmpty()) {
+            _selfPersonIds.value = _selfPersonIds.value + resolved
+            saveSelfPersonIds()
+        }
     }
 
     suspend fun getMembersOnce(groupId: Int): List<Member> = withContext(Dispatchers.IO) {
@@ -128,6 +179,11 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun personIdFromRemote(member: FirebaseMember, fallbackName: String): String {
+        return member.personId?.takeIf { it.isNotBlank() }
+            ?: "p_${fallbackName.trim().lowercase(Locale.US).ifBlank { "friend" }}"
+    }
+
     private fun money(value: Double): String = String.format(Locale.US, "%.2f", value)
 
     // -------------------------------------------------------------------------
@@ -143,10 +199,12 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
                 Member(
                     groupId = groupId,
                     name = _userName.value.ifBlank { "You" },
-                    defaultWeight = 1.0
+                    defaultWeight = 1.0,
+                    personId = newPersonId()
                 )
             ).toInt()
             rememberSelfMember(groupId, memberId)
+            normalizeDuplicateNames()
         }
     }
 
@@ -164,6 +222,37 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    suspend fun addExistingMember(groupId: Int, source: Member) = withContext(Dispatchers.IO) {
+        val personId = personIdOf(source)
+        val alreadyThere = dao.getMembersForGroupSync(groupId)
+            .any { personIdOf(it) == personId }
+        if (alreadyThere) {
+            _syncMessage.value = "${source.name} is already in this group."
+            return@withContext
+        }
+
+        dao.insertMember(
+            Member(
+                groupId = groupId,
+                name = source.name,
+                defaultWeight = source.defaultWeight,
+                personId = personId
+            )
+        )
+        uploadIfOnline(groupId)
+    }
+
+    suspend fun renamePerson(personId: String, newName: String) = withContext(Dispatchers.IO) {
+        val trimmed = newName.trim()
+        if (trimmed.isBlank()) return@withContext
+        val rows = dao.getMembersByPersonIdSync(personId)
+        if (rows.isEmpty()) return@withContext
+
+        rows.forEach { member -> dao.updateMember(member.copy(name = trimmed)) }
+        normalizeDuplicateNames()
+        _syncMessage.value = "Name updated in every group."
+    }
+
     suspend fun addSelfAsNewMember(groupId: Int): Int = withContext(Dispatchers.IO) {
         val name = _userName.value.ifBlank { "You" }
         addMemberInternal(groupId, name, 1.0)
@@ -171,10 +260,55 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun addMemberInternal(groupId: Int, name: String, weight: Double): Int {
         val memberId = dao.insertMember(
-            Member(groupId = groupId, name = name.trim(), defaultWeight = weight.coerceAtLeast(0.1))
+            Member(
+                groupId = groupId,
+                name = name.trim(),
+                defaultWeight = weight.coerceAtLeast(0.1),
+                personId = newPersonId()
+            )
         ).toInt()
+        normalizeDuplicateNames()
         uploadIfOnline(groupId)
         return memberId
+    }
+
+    private suspend fun normalizeDuplicateNames() = withContext(Dispatchers.IO) {
+        val all = dao.getAllMembersSync()
+        if (all.isEmpty()) return@withContext
+
+        val rowsByPerson = all.groupBy { personIdOf(it) }
+        val baseByPerson = rowsByPerson.mapValues { (_, rows) ->
+            rows.first().name.replace(Regex("\\s+\\(\\d+\\)$"), "").trim()
+                .ifBlank { "Friend" }
+        }
+        val peopleByBase = baseByPerson.entries.groupBy {
+            it.value.lowercase(Locale.US)
+        }
+
+        val nameByPerson = mutableMapOf<String, String>()
+        peopleByBase.forEach { (_, people) ->
+            val ordered = people.sortedBy { (personId, _) ->
+                rowsByPerson.getValue(personId).minOf { it.id }
+            }
+            if (ordered.size == 1) {
+                val (personId, base) = ordered.first()
+                nameByPerson[personId] = base
+            } else {
+                ordered.forEachIndexed { index, (personId, base) ->
+                    nameByPerson[personId] = "$base (${index + 1})"
+                }
+            }
+        }
+
+        val affectedGroups = mutableSetOf<Int>()
+        all.forEach { member ->
+            val desired = nameByPerson[personIdOf(member)] ?: return@forEach
+            if (member.name != desired) {
+                dao.updateMember(member.copy(name = desired))
+                affectedGroups.add(member.groupId)
+            }
+        }
+        affectedGroups.forEach { uploadIfOnline(it) }
     }
 
     fun getExpenses(groupId: Int): Flow<List<Expense>> = dao.getExpensesForGroup(groupId)
@@ -346,7 +480,8 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
             FirebaseMember(
                 name = it.name,
                 defaultWeight = it.defaultWeight,
-                memberKey = keys[it.id]
+                memberKey = keys[it.id],
+                personId = personIdOf(it)
             )
         }
 
@@ -460,7 +595,8 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
                 Member(
                     groupId = newGroupId,
                     name = name,
-                    defaultWeight = member.defaultWeight.takeIf { it > 0 } ?: 1.0
+                    defaultWeight = member.defaultWeight.takeIf { it > 0 } ?: 1.0,
+                    personId = personIdFromRemote(member, name)
                 )
             ).toInt()
             member.memberKey?.let { keyToLocalId[it] = newId }
@@ -497,6 +633,7 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
+        normalizeDuplicateNames()
         _syncMessage.value = "Group joined."
         return joinedGroup.copy(id = newGroupId)
     }
@@ -519,7 +656,7 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
                     override fun onDataChange(snapshot: com.google.firebase.database.DataSnapshot) {
                         val data = snapshot.getValue(FirebaseGroupData::class.java) ?: return
                         viewModelScope.launch(Dispatchers.IO) {
-                            applyRemoteSnapshot(groupId, data)
+                            applyRemoteSnapshot(groupId, data, remoteId)
                         }
                     }
 
@@ -537,8 +674,12 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun applyRemoteSnapshot(groupId: Int, data: FirebaseGroupData) {
-        if (remoteFingerprint(data) == localFingerprint(groupId)) return
+    private suspend fun applyRemoteSnapshot(
+        groupId: Int,
+        data: FirebaseGroupData,
+        remoteId: String
+    ) {
+        if (remoteFingerprint(data, remoteId) == localFingerprint(groupId)) return
 
         dao.deleteMembersForGroup(groupId)
         dao.deleteExpensesForGroup(groupId)
@@ -550,7 +691,8 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
                 Member(
                     groupId = groupId,
                     name = name,
-                    defaultWeight = member.defaultWeight.takeIf { it > 0 } ?: 1.0
+                    defaultWeight = member.defaultWeight.takeIf { it > 0 } ?: 1.0,
+                    personId = personIdFromRemote(member, name)
                 )
             ).toInt()
             member.memberKey?.let { keyToLocalId[it] = newId }
@@ -586,13 +728,15 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
+
+        normalizeDuplicateNames()
     }
 
     private suspend fun localFingerprint(groupId: Int): String {
         val members = dao.getMembersForGroupSync(groupId)
         val keys = memberKeys(members)
         val memberPart = members
-            .map { "${keys[it.id]}:${it.name}:${money(it.defaultWeight)}" }
+            .map { "${personIdOf(it)}:${keys[it.id]}:${it.name}:${money(it.defaultWeight)}" }
             .sorted()
             .joinToString("|")
         val expensePart = dao.getExpensesForGroupSync(groupId)
@@ -612,12 +756,12 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         return "$memberPart#$expensePart"
     }
 
-    private fun remoteFingerprint(data: FirebaseGroupData): String {
+    private fun remoteFingerprint(data: FirebaseGroupData, remoteId: String): String {
         val memberPart = data.members.orEmpty()
             .mapIndexed { index, member ->
                 val name = member.name?.takeIf { it.isNotBlank() } ?: "Member ${index + 1}"
                 val key = member.memberKey ?: name
-                "$key:$name:${money(member.defaultWeight)}"
+                "${personIdFromRemote(member, name)}:$key:$name:${money(member.defaultWeight)}"
             }
             .sorted()
             .joinToString("|")
@@ -652,5 +796,6 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         const val PREFS_NAME = "mysplits_prefs"
         const val KEY_USER_NAME = "user_name"
         const val KEY_SELF_MEMBERS = "self_members"
+        const val KEY_SELF_PERSON_IDS = "self_person_ids"
     }
 }
