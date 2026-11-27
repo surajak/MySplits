@@ -5,7 +5,9 @@ import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,16 +24,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.Receipt
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -71,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -80,7 +89,15 @@ import androidx.compose.ui.window.Dialog
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
+import com.SohamProject.mysplits.ui.theme.Coral
+import com.SohamProject.mysplits.ui.theme.Maroon
+import com.SohamProject.mysplits.ui.theme.Mint
+import com.SohamProject.mysplits.ui.theme.MintDark
+import com.SohamProject.mysplits.ui.theme.Purple
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 private fun formatMoney(value: Double): String = String.format(Locale.US, "%.2f", value)
 
@@ -201,8 +218,10 @@ fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Un
     var showSettlementDialog by remember { mutableStateOf(false) }
     var showQrDialog by remember { mutableStateOf(false) }
     var expenseToDelete by remember { mutableStateOf<Expense?>(null) }
+    var expenseToView by remember { mutableStateOf<Expense?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
     BackHandler(onBack = onBack)
@@ -226,47 +245,88 @@ fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Un
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(currentGroup.name, style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            if (currentGroup.isOnline) "Online · live sync" else "Offline · this device only",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(152.dp)
+                    .background(Maroon)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 4.dp, end = 8.dp, top = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = Color.White
                         )
                     }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            PdfExporter.generateAndShare(
-                                context = context,
-                                group = currentGroup,
-                                members = members,
-                                expenses = expenses,
-                                payers = allPayers,
-                                shares = allShares,
-                                settlements = emptyList()
+                    Row {
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Search coming soon")
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = "Search", tint = Color.White)
+                        }
+                        IconButton(
+                            onClick = {
+                                PdfExporter.generateAndShare(
+                                    context = context,
+                                    group = currentGroup,
+                                    members = members,
+                                    expenses = expenses,
+                                    payers = allPayers,
+                                    shares = allShares,
+                                    settlements = emptyList()
+                                )
+                            }
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Send,
+                                contentDescription = "Export PDF",
+                                tint = Color.White
                             )
                         }
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "Export PDF"
-                        )
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Group settings coming soon")
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color.White)
+                        }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                }
+                Text(
+                    currentGroup.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    modifier = Modifier.padding(start = 20.dp, top = 62.dp)
                 )
-            )
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .offset(x = 20.dp, y = 96.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .border(3.dp, Color.White, RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        currentGroup.name.take(1).uppercase(),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MintDark
+                    )
+                }
+            }
         },
         bottomBar = {
             NavigationBar {
@@ -307,9 +367,19 @@ fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Un
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp)
+                .padding(top = 28.dp, bottom = 12.dp)
         ) {
             if (selectedTab == 0) {
+                ActionPillRow(
+                    onSettle = { showSettlementDialog = true },
+                    onPlaceholder = { label ->
+                        scope.launch {
+                            snackbarHostState.showSnackbar("$label coming soon")
+                        }
+                    }
+                )
+                Spacer(Modifier.height(16.dp))
                 Text("Expenses", style = MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.height(12.dp))
 
@@ -365,7 +435,9 @@ fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Un
                                 ExpenseCard(
                                     description = expense.description,
                                     payerNames = payerNames,
-                                    amount = formatMoney(expense.totalAmount)
+                                    amount = formatMoney(expense.totalAmount),
+                                    date = expense.date,
+                                    onClick = { expenseToView = expense }
                                 )
                             }
                         }
@@ -392,6 +464,14 @@ fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Un
                             }
                         )
                     }
+
+                    SpendingTrendsCard(
+                        onMoreCharts = {
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Detailed charts coming soon")
+                            }
+                        }
+                    )
 
                     SummaryCard(
                         totalSpent = formatMoney(expenses.sumOf { it.totalAmount }),
@@ -494,31 +574,107 @@ fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Un
                 onDismiss = { showQrDialog = false }
             )
         }
+
+        expenseToView?.let { expense ->
+            ExpenseDetailPlaceholder(
+                expense = expense,
+                onDismiss = { expenseToView = null },
+                onMoreCharts = {
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Detailed charts coming soon")
+                    }
+                }
+            )
+        }
     }
 }
 
 @Composable
-private fun ExpenseCard(description: String, payerNames: List<String>, amount: String) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+private fun ActionPillRow(onSettle: () -> Unit, onPlaceholder: (String) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(18.dp))
+                .background(Coral)
+                .clickable(onClick = onSettle)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            Text("Settle up", style = MaterialTheme.typography.labelLarge, color = Color.White)
+        }
+        listOf("Balances", "Totals", "Charts").forEach { label ->
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable { onPlaceholder(label) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpenseCard(
+    description: String,
+    payerNames: List<String>,
+    amount: String,
+    date: Long,
+    onClick: () -> Unit
+) {
+    val month = SimpleDateFormat("MMM", Locale.US).format(Date(date))
+    val day = SimpleDateFormat("dd", Locale.US).format(Date(date))
+
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp)
+    ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Column(
+                modifier = Modifier.width(38.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    month.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    day,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Spacer(Modifier.width(8.dp))
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.AutoMirrored.Filled.List,
+                    Icons.Default.Receipt,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = MintDark,
                     modifier = Modifier.size(20.dp)
                 )
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(description, style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -526,13 +682,111 @@ private fun ExpenseCard(description: String, payerNames: List<String>, amount: S
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Text(
+                    "Split details coming soon",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MintDark
+                )
             }
-            Text(
-                "$$amount",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    "Shared",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "$$amount",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MintDark
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpendingTrendsCard(onMoreCharts: () -> Unit) {
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text("Spending trends", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(12.dp))
+            listOf("Jan" to 0.75f, "Feb" to 0.5f, "Mar" to 0.9f).forEach { (month, width) ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        month,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.width(32.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(12.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(width)
+                                .height(12.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Mint)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            Button(
+                onClick = onMoreCharts,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Purple)
+            ) {
+                Icon(Icons.Default.BarChart, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("View more charts")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpenseDetailPlaceholder(
+    expense: Expense,
+    onDismiss: () -> Unit,
+    onMoreCharts: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        ElevatedCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(expense.description, style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "$${formatMoney(expense.totalAmount)}",
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MintDark
+                )
+                Text(
+                    "Split breakdown and individual shares coming soon",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                SpendingTrendsCard(onMoreCharts = onMoreCharts)
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+                    Text("Close")
+                }
+            }
         }
     }
 }
