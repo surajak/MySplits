@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -28,14 +29,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SwipeToDismissBox
@@ -48,6 +48,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +73,13 @@ fun GroupListScreen(viewModel: SplitViewModel, onGroupClick: (Group) -> Unit) {
     var joinCodeInput by remember { mutableStateOf("") }
     var isJoining by remember { mutableStateOf(false) }
     var groupToDelete by remember { mutableStateOf<Group?>(null) }
+
+    val listState = rememberLazyListState()
+    val actionsExpanded by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 24
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -105,19 +113,23 @@ fun GroupListScreen(viewModel: SplitViewModel, onGroupClick: (Group) -> Unit) {
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SmallFloatingActionButton(
+                ExtendedFloatingActionButton(
                     onClick = {
                         joinCodeInput = ""
                         showJoinDialog = true
                     },
+                    expanded = actionsExpanded,
+                    icon = { Icon(Icons.Default.GroupAdd, contentDescription = "Join group") },
+                    text = { Text("Join a Group") },
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                ) {
-                    Icon(Icons.Default.GroupAdd, contentDescription = "Join group")
-                }
-                FloatingActionButton(onClick = { showAddDialog = true }) {
-                    Icon(Icons.Default.Add, contentDescription = "New group")
-                }
+                )
+                ExtendedFloatingActionButton(
+                    onClick = { showAddDialog = true },
+                    expanded = actionsExpanded,
+                    icon = { Icon(Icons.Default.Add, contentDescription = "New group") },
+                    text = { Text("New Group") }
+                )
             }
         }
     ) { padding ->
@@ -126,6 +138,7 @@ fun GroupListScreen(viewModel: SplitViewModel, onGroupClick: (Group) -> Unit) {
                 EmptyGroupsState()
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
