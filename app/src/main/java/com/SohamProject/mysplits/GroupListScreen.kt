@@ -1,5 +1,6 @@
 package com.SohamProject.mysplits
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -75,7 +76,7 @@ fun GroupListScreen(viewModel: SplitViewModel, onGroupClick: (Group) -> Unit) {
     var groupToDelete by remember { mutableStateOf<Group?>(null) }
 
     val listState = rememberLazyListState()
-    val actionsExpanded by remember {
+    val actionsVisible by remember {
         derivedStateOf {
             listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 24
         }
@@ -112,24 +113,27 @@ fun GroupListScreen(viewModel: SplitViewModel, onGroupClick: (Group) -> Unit) {
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ExtendedFloatingActionButton(
-                    onClick = {
-                        joinCodeInput = ""
-                        showJoinDialog = true
-                    },
-                    expanded = actionsExpanded,
-                    icon = { Icon(Icons.Default.GroupAdd, contentDescription = "Join group") },
-                    text = { Text("Join a Group") },
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                )
-                ExtendedFloatingActionButton(
-                    onClick = { showAddDialog = true },
-                    expanded = actionsExpanded,
-                    icon = { Icon(Icons.Default.Add, contentDescription = "New group") },
-                    text = { Text("New Group") }
-                )
+            AnimatedVisibility(visible = actionsVisible) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ExtendedFloatingActionButton(
+                        onClick = {
+                            joinCodeInput = ""
+                            showJoinDialog = true
+                        },
+                        icon = { Icon(Icons.Default.GroupAdd, contentDescription = "Join group") },
+                        text = { Text("Join a Group") },
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    ExtendedFloatingActionButton(
+                        onClick = { showAddDialog = true },
+                        icon = { Icon(Icons.Default.Add, contentDescription = "New group") },
+                        text = { Text("New Group") }
+                    )
+                }
             }
         }
     ) { padding ->
@@ -140,7 +144,12 @@ fun GroupListScreen(viewModel: SplitViewModel, onGroupClick: (Group) -> Unit) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        top = 16.dp,
+                        end = 16.dp,
+                        bottom = 160.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(items = groups, key = { it.id }) { group ->
