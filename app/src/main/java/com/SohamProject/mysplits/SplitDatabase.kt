@@ -29,6 +29,9 @@ interface SplitDao {
     @Query("SELECT * FROM `groups`")
     fun getAllGroups(): Flow<List<Group>>
 
+    @Query("SELECT * FROM members")
+    fun getAllMembers(): Flow<List<Member>>
+
     @Query("SELECT * FROM members WHERE name = :memberName LIMIT 1")
     suspend fun getMemberByNameSync(memberName: String?): Member?
 

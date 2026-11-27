@@ -33,6 +33,9 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
     val allGroups: StateFlow<List<Group>> = dao.getAllGroups()
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
+    val allMembers: StateFlow<List<Member>> = dao.getAllMembers()
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
     private val _syncMessage = MutableStateFlow<String?>(null)
     val syncMessage: StateFlow<String?> = _syncMessage
 

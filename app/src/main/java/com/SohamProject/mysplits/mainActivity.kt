@@ -30,22 +30,42 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MySplitsApp(viewModel: SplitViewModel) {
     val (selectedGroup, setSelectedGroup) = remember { mutableStateOf<Group?>(null) }
+    val (selectedTab, setSelectedTab) = remember { mutableStateOf(BottomTab.GROUPS) }
+
+    val handleTabSelected: (BottomTab) -> Unit = { tab ->
+        setSelectedGroup(null)
+        setSelectedTab(tab)
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
     ) {
-        if (selectedGroup == null) {
-            GroupListScreen(
-                viewModel = viewModel,
-                onGroupClick = setSelectedGroup
-            )
-        } else {
-            GroupDetailsScreen(
-                group = selectedGroup!!,
-                viewModel = viewModel,
-                onBack = { setSelectedGroup(null) }
-            )
+        when {
+            selectedTab == BottomTab.FRIENDS -> {
+                FriendsScreen(
+                    viewModel = viewModel,
+                    activeTab = selectedTab,
+                    onTabSelected = handleTabSelected
+                )
+            }
+            selectedGroup != null -> {
+                GroupDetailsScreen(
+                    group = selectedGroup!!,
+                    viewModel = viewModel,
+                    onBack = { setSelectedGroup(null) },
+                    activeTab = selectedTab,
+                    onTabSelected = handleTabSelected
+                )
+            }
+            else -> {
+                GroupListScreen(
+                    viewModel = viewModel,
+                    onGroupClick = setSelectedGroup,
+                    activeTab = selectedTab,
+                    onTabSelected = handleTabSelected
+                )
+            }
         }
     }
 }

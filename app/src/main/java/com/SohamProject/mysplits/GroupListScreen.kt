@@ -74,7 +74,12 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GroupListScreen(viewModel: SplitViewModel, onGroupClick: (Group) -> Unit) {
+fun GroupListScreen(
+    viewModel: SplitViewModel,
+    onGroupClick: (Group) -> Unit,
+    activeTab: BottomTab = BottomTab.GROUPS,
+    onTabSelected: (BottomTab) -> Unit = {}
+) {
     val groups by viewModel.allGroups.collectAsState()
     val syncMessage by viewModel.syncMessage.collectAsState()
 
@@ -136,9 +141,11 @@ fun GroupListScreen(viewModel: SplitViewModel, onGroupClick: (Group) -> Unit) {
         },
         bottomBar = {
             MySplitsBottomBar(
-                activeTab = BottomTab.GROUPS,
+                activeTab = activeTab,
                 onTabSelected = { tab ->
-                    if (tab != BottomTab.GROUPS) {
+                    if (tab == BottomTab.FRIENDS || tab == BottomTab.GROUPS) {
+                        onTabSelected(tab)
+                    } else {
                         scope.launch {
                             snackbarHostState.showSnackbar("${tab.name.lowercase()} coming soon")
                         }

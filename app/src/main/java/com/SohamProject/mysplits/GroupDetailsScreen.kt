@@ -197,7 +197,13 @@ fun QrCodeDialog(groupName: String, joinCode: String, onDismiss: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Unit) {
+fun GroupDetailsScreen(
+    group: Group,
+    viewModel: SplitViewModel,
+    onBack: () -> Unit,
+    activeTab: BottomTab = BottomTab.GROUPS,
+    onTabSelected: (BottomTab) -> Unit = {}
+) {
     val liveGroup by viewModel.getGroup(group.id).collectAsState(initial = group)
     val syncMessage by viewModel.syncMessage.collectAsState()
 
@@ -330,9 +336,11 @@ fun GroupDetailsScreen(group: Group, viewModel: SplitViewModel, onBack: () -> Un
         },
         bottomBar = {
             MySplitsBottomBar(
-                activeTab = BottomTab.GROUPS,
+                activeTab = activeTab,
                 onTabSelected = { tab ->
-                    if (tab != BottomTab.GROUPS) {
+                    if (tab == BottomTab.FRIENDS || tab == BottomTab.GROUPS) {
+                        onTabSelected(tab)
+                    } else {
                         scope.launch {
                             snackbarHostState.showSnackbar("${tab.name.lowercase()} coming soon")
                         }
