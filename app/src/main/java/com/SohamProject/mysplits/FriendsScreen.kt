@@ -106,24 +106,24 @@ fun FriendsScreen(
 
         val visibleMembers = members.filterNot { isSelfMember(it) }
         val groupMap = groups.associateBy { it.id }
-        val normalized = visibleMembers.associateWith { it.name.trim().lowercase() }
-        val counts = normalized.values.groupingBy { it }.eachCount()
+        val nameKey: (Member) -> String = { it.name.trim().lowercase() }
+        val orderedMembers = visibleMembers.sortedBy { it.id }
+        val counts = orderedMembers.groupingBy(nameKey).eachCount()
         val ordinals = mutableMapOf<String, Int>()
 
-        visibleMembers.sortedBy { it.id }.forEach { member ->
-            val key = normalized[member] ?: member.name.trim().lowercase()
-            ordinals[key] = (ordinals[key] ?: 0) + 1
+        val labelsById = orderedMembers.associate { member ->
+            val key = nameKey(member)
+            val ordinal = (ordinals[key] ?: 0) + 1
+            ordinals[key] = ordinal
+            val base = member.name.trim().ifBlank { "Friend" }
+            member.id to if ((counts[key] ?: 1) > 1) "$base ($ordinal)" else base
         }
 
         val items = visibleMembers.map { member ->
-            val base = member.name.trim().ifBlank { "Friend" }
-            val key = normalized[member] ?: base.lowercase()
-            val ordinal = ordinals[key] ?: 1
-            val label = if ((counts[key] ?: 1) > 1) "$base ($ordinal)" else base
             val group = groupMap[member.groupId]
             FriendItem(
                 id = member.id,
-                label = label,
+                label = labelsById[member.id] ?: member.name.trim().ifBlank { "Friend" },
                 groupName = group?.name ?: "Unknown group",
                 isOffline = group?.isOnline != true
             )

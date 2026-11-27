@@ -214,6 +214,8 @@ fun GroupDetailsScreen(
     }
 
     val members by viewModel.getMembers(group.id).collectAsState(initial = emptyList())
+    val allMembers by viewModel.allMembers.collectAsState()
+    val allGroups by viewModel.allGroups.collectAsState()
     val expenses by viewModel.getExpenses(group.id).collectAsState(initial = emptyList())
     val allPayers by viewModel.getPayers(group.id).collectAsState(initial = emptyList())
     val allShares by viewModel.getGroupShares(group.id).collectAsState(initial = emptyList())
@@ -223,6 +225,7 @@ fun GroupDetailsScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddExpenseDialog by remember { mutableStateOf(false) }
     var showAddMemberDialog by remember { mutableStateOf(false) }
+    var showMemberPickerDialog by remember { mutableStateOf(false) }
     var showChooseSelfDialog by remember { mutableStateOf(false) }
     var showSettlementDialog by remember { mutableStateOf(false) }
     var showQrDialog by remember { mutableStateOf(false) }
@@ -489,7 +492,7 @@ fun GroupDetailsScreen(
                                 Text("Choose yourself")
                             }
                         }
-                        Button(onClick = { showAddMemberDialog = true }) {
+                        Button(onClick = { showMemberPickerDialog = true }) {
                             Text("Add member")
                         }
                     }
@@ -528,6 +531,25 @@ fun GroupDetailsScreen(
                     viewModel.addExpense(group.id, description, amount, payers, involved)
                     showAddExpenseDialog = false
                 }
+            )
+        }
+
+        if (showMemberPickerDialog) {
+            PickMemberDialog(
+                candidates = allMembers.filterNot { it.groupId == currentGroup.id },
+                groupNames = allGroups.associateBy { it.id }.mapValues { it.value.name },
+                onPick = { member ->
+                    viewModel.addMember(currentGroup.id, member.name, member.defaultWeight)
+                    showMemberPickerDialog = false
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Added ${member.name} to ${currentGroup.name}")
+                    }
+                },
+                onAddNew = {
+                    showMemberPickerDialog = false
+                    showAddMemberDialog = true
+                },
+                onDismiss = { showMemberPickerDialog = false }
             )
         }
 
