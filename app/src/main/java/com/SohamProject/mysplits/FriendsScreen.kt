@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -222,12 +223,13 @@ fun FriendsScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
         if (friends.isEmpty()) {
-            EmptyFriendsState(modifier = Modifier.padding(padding))
+            EmptyFriendsState(modifier = Modifier.padding(padding).navigationBarsPadding())
         } else {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .navigationBarsPadding(),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
