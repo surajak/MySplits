@@ -20,6 +20,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.automirrored.filled.Note
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
@@ -45,8 +47,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -57,6 +61,8 @@ import androidx.compose.ui.window.DialogProperties
 import java.util.Locale
 
 private val CategoryPink = Color(0xFFF06292)
+
+private enum class SplitMode { SHARES, PERCENTAGE, AMOUNT }
 
 @Composable
 fun AddExpenseDialog(
@@ -76,7 +82,22 @@ fun AddExpenseDialog(
     }
     var showPeople by remember { mutableStateOf(false) }
     var showSplit by remember { mutableStateOf(false) }
+    var showSplitOptions by remember { mutableStateOf(false) }
+    var splitMode by remember { mutableStateOf(SplitMode.SHARES) }
+    var showKeypad by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf("") }
+    val touchedPercentIds = remember { mutableStateListOf<Int>() }
+    val touchedAmountIds = remember { mutableStateListOf<Int>() }
+    val focusManager = LocalFocusManager.current
+
+    fun hideKeypad() {
+        showKeypad = false
+    }
+
+    fun hideKeypadAndKeyboard() {
+        showKeypad = false
+        focusManager.clearFocus()
+    }
 
     val orderedMembers = remember(members, selfMemberId) {
         val self = members.firstOrNull { it.id == selfMemberId }
@@ -113,14 +134,132 @@ fun AddExpenseDialog(
     val involvedWeights = remember(initialWeights, orderedMembers) {
         mutableStateMapOf<Int, String>().apply {
             if (initialWeights.isNotEmpty()) {
-                initialWeights.forEach { (id, weight) -> put(id, formatAmount(weight)) }
+                initialWeights.forEach { (id, weight) ->
+                    put(id, formatSplitValue(maxOf(1.0, kotlin.math.round(weight))))
+                }
             } else {
-                orderedMembers.forEach { put(it.id, formatAmount(it.defaultWeight)) }
+                orderedMembers.forEach { put(it.id, formatSplitValue(it.defaultWeight)) }
             }
         }
     }
 
+    val total = totalAmountString.toDoubleOrNull()
+
     fun isValidNumber(input: String) = input.all { it.isDigit() || it == '.' }
+
+    fun rebalanceInvolvedValues() {
+        val ids = involvedIds.toList()
+        if (ids.isEmpty()) return
+        when (splitMode) {
+            SplitMode.SHARES -> ids.forEach { id ->
+                if (involvedWeights[id]?.toDoubleOrNull() == null) {
+                    involvedWeights[id] = formatSplitValue(1.0)
+                }
+            }
+            SplitMode.PERCENTAGE -> {
+                val lockedIds = touchedPercentIds.filter { it in ids }
+                val lockedSum = lockedIds.sumOf { involvedWeights[it]?.toDoubleOrNull() ?: 0.0 }
+                val remainingIds = ids.filterNot { lockedIds.contains(it) }
+                val remaining = maxOf(0.0, 100.0 - lockedSum)
+                if (remainingIds.isNotEmpty()) {
+                    val share = remaining / remainingIds.size
+                    var running = 0.0
+                    remainingIds.forEachIndexed { index, id ->
+                        val raw = if (index == remainingIds.lastIndex) {
+                            remaining - running
+                        } else {
+                            share
+                        }
+                        val value = formatSplitValue(raw).toDoubleOrNull() ?: raw
+                        involvedWeights[id] = formatSplitValue(value)
+                        running += value
+                    }
+                }
+            }
+            SplitMode.AMOUNT -> {
+                val targetTotal = total ?: 0.0
+                val lockedIds = touchedAmountIds.filter { it in ids }
+                val lockedSum = lockedIds.sumOf { involvedWeights[it]?.toDoubleOrNull() ?: 0.0 }
+                val remainingIds = ids.filterNot { lockedIds.contains(it) }
+                val remaining = maxOf(0.0, targetTotal - lockedSum)
+                if (remainingIds.isNotEmpty()) {
+                    val share = remaining / remainingIds.size
+                    var running = 0.0
+                    remainingIds.forEachIndexed { index, id ->
+                        val raw = if (index == remainingIds.lastIndex) {
+                            remaining - running
+                        } else {
+                            share
+                        }
+                        val value = formatSplitValue(raw).toDoubleOrNull() ?: raw
+                        involvedWeights[id] = formatSplitValue(value)
+                        running += value
+                    }
+                }
+            }
+        }
+    }
+
+    fun addInvolvedMember(id: Int) {
+        touchedPercentIds.clear()
+        touchedAmountIds.clear()
+        involvedIds.add(id)
+        involvedWeights[id] = when (splitMode) {
+            SplitMode.SHARES -> formatSplitValue(1.0)
+            SplitMode.PERCENTAGE -> formatSplitValue(100.0 / involvedIds.size)
+            SplitMode.AMOUNT -> formatSplitValue((total ?: 0.0) / involvedIds.size)
+        }
+        rebalanceInvolvedValues()
+    }
+
+    fun removeInvolvedMember(id: Int) {
+        touchedPercentIds.clear()
+        touchedAmountIds.clear()
+        involvedIds.remove(id)
+        involvedWeights.remove(id)
+        rebalanceInvolvedValues()
+    }
+
+    fun adjustShares(id: Int, delta: Int) {
+        hideKeypadAndKeyboard()
+        val current = involvedWeights[id]?.toDoubleOrNull() ?: 1.0
+        involvedWeights[id] = maxOf(1.0, current + delta).toLong().toString()
+    }
+
+    fun changeSplitMode(next: SplitMode) {
+        if (next == splitMode) return
+        touchedPercentIds.clear()
+        touchedAmountIds.clear()
+        val ids = involvedIds.toList()
+        val values = ids.map { involvedWeights[it]?.toDoubleOrNull() ?: 0.0 }
+        val valueSum = values.sum()
+        val targetTotal = total ?: 0.0
+        val count = ids.size.coerceAtLeast(1)
+        val nextValues = when {
+            splitMode == SplitMode.SHARES && next == SplitMode.PERCENTAGE ->
+                values.map { if (valueSum > 0) it / valueSum * 100.0 else 100.0 / count }
+            splitMode == SplitMode.SHARES && next == SplitMode.AMOUNT ->
+                values.map { if (valueSum > 0) targetTotal * it / valueSum else targetTotal / count }
+            splitMode == SplitMode.PERCENTAGE && next == SplitMode.SHARES ->
+                values.map { maxOf(1.0, kotlin.math.round(it / 100.0 * count)) }
+            splitMode == SplitMode.PERCENTAGE && next == SplitMode.AMOUNT ->
+                values.map { targetTotal * it / 100.0 }
+            splitMode == SplitMode.AMOUNT && next == SplitMode.SHARES ->
+                values.map {
+                    if (targetTotal > 0) {
+                        maxOf(1.0, kotlin.math.round(it / targetTotal * count))
+                    } else {
+                        1.0
+                    }
+                }
+            splitMode == SplitMode.AMOUNT && next == SplitMode.PERCENTAGE ->
+                values.map { if (targetTotal > 0) it / targetTotal * 100.0 else 100.0 / count }
+            else -> values
+        }
+        ids.forEachIndexed { index, id -> involvedWeights[id] = formatSplitValue(nextValues[index]) }
+        splitMode = next
+        rebalanceInvolvedValues()
+    }
 
     fun splitPayersEvenly() {
         val total = totalAmountString.toDoubleOrNull() ?: 0.0
@@ -151,9 +290,9 @@ fun AddExpenseDialog(
         if (selectedPayerIds.size == 1) {
             payerAmounts[selectedPayerIds.first()] = totalAmountString
         }
+        if (splitMode == SplitMode.AMOUNT) rebalanceInvolvedValues()
     }
 
-    val total = totalAmountString.toDoubleOrNull()
     val finalPayers = payerAmounts.mapValues { it.value.toDoubleOrNull() ?: 0.0 }
     val paid = finalPayers.values.sum()
     val finalInvolved = involvedIds.associateWith { id ->
@@ -161,11 +300,45 @@ fun AddExpenseDialog(
     }
     val weightSum = finalInvolved.values.sum()
     val perPerson = if (total != null && weightSum > 0) total / weightSum else 0.0
+    val splitTotalValid = when (splitMode) {
+        SplitMode.SHARES -> weightSum > 0 && finalInvolved.values.all { value ->
+            value >= 1.0 && kotlin.math.abs(value - value.toLong()) < 0.001
+        }
+        SplitMode.PERCENTAGE -> kotlin.math.abs(weightSum - 100.0) <= 0.05
+        SplitMode.AMOUNT -> total != null && kotlin.math.abs(weightSum - total) <= 0.05
+    }
+
+    val youLabel = if (selfMemberId != null && !involvedIds.contains(selfMemberId)) {
+        "without you and:"
+    } else {
+        "with you and:"
+    }
+    val otherMembers = orderedMembers.filterNot { it.id == selfMemberId }
+    val allOthersSelected = otherMembers.isNotEmpty() &&
+        otherMembers.all { involvedIds.contains(it.id) }
+    val peopleScope = if (groupName.isBlank()) "everyone" else groupName.take(20)
+    val peopleLabel = if (allOthersSelected) {
+        "All of $peopleScope"
+    } else {
+        "some of $peopleScope"
+    }
+
+    val payerLabels = orderedMembers
+        .filter { selectedPayerIds.contains(it.id) }
+        .map { member -> if (member.id == selfMemberId) "you" else member.name }
+    val payerButtonLabel = payerLabels.joinToString(", ").ifBlank { "who" }
+    val splitButtonLabel = when (splitMode) {
+        SplitMode.SHARES -> "equally"
+        SplitMode.PERCENTAGE -> "by %"
+        SplitMode.AMOUNT -> "by amount"
+    }
+
     val valid = description.isNotBlank() &&
         total != null && total > 0 &&
         kotlin.math.abs(paid - total) <= 0.01 &&
         finalInvolved.isNotEmpty() &&
-        finalInvolved.values.all { it > 0 }
+        finalInvolved.values.all { it > 0 } &&
+        splitTotalValid
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -207,7 +380,7 @@ fun AddExpenseDialog(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "With you and:",
+                            youLabel,
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.weight(1f)
                         )
@@ -215,11 +388,14 @@ fun AddExpenseDialog(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(MaterialTheme.colorScheme.primaryContainer)
-                                .clickable { showPeople = !showPeople }
+                                .clickable {
+                                    hideKeypadAndKeyboard()
+                                    showPeople = !showPeople
+                                }
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
                             Text(
-                                if (groupName.isBlank()) "Everyone" else groupName.take(20),
+                                peopleLabel,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
@@ -237,22 +413,12 @@ fun AddExpenseDialog(
                                 Checkbox(
                                     checked = isInvolved,
                                     onCheckedChange = { checked ->
-                                        if (checked) involvedIds.add(member.id)
-                                        else involvedIds.remove(member.id)
+                                        hideKeypadAndKeyboard()
+                                        if (checked) addInvolvedMember(member.id)
+                                        else removeInvolvedMember(member.id)
                                     }
                                 )
                                 Text(memberLabel(member), modifier = Modifier.weight(1f))
-                                if (isInvolved) {
-                                    OutlinedTextField(
-                                        value = involvedWeights[member.id] ?: "1.0",
-                                        onValueChange = { input ->
-                                            if (isValidNumber(input)) involvedWeights[member.id] = input
-                                        },
-                                        modifier = Modifier.width(76.dp),
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                                    )
-                                }
                             }
                         }
                     }
@@ -265,7 +431,10 @@ fun AddExpenseDialog(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(CategoryPink.copy(alpha = 0.16f))
                                 .border(1.dp, CategoryPink, RoundedCornerShape(12.dp))
-                                .clickable { hint = "Category detection coming soon" },
+                                .clickable {
+                                    hideKeypadAndKeyboard()
+                                    hint = "Category detection coming soon"
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -278,9 +447,16 @@ fun AddExpenseDialog(
                         Spacer(Modifier.width(12.dp))
                         OutlinedTextField(
                             value = description,
-                            onValueChange = { description = it },
+                            onValueChange = {
+                                description = it
+                                showKeypad = false
+                            },
                             placeholder = { Text("Taxi") },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { focusState ->
+                                    if (focusState.isFocused) showKeypad = false
+                                },
                             singleLine = true
                         )
                     }
@@ -292,8 +468,17 @@ fun AddExpenseDialog(
                     )
 
                     Spacer(Modifier.height(20.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { hint = "Currency: USD · more currencies coming soon" }) {
+                    Row(
+                        modifier = Modifier.clickable {
+                            focusManager.clearFocus()
+                            showKeypad = true
+                        },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = {
+                            hideKeypadAndKeyboard()
+                            hint = "Currency: USD · more currencies coming soon"
+                        }) {
                             Text(
                                 "$",
                                 style = MaterialTheme.typography.headlineMedium,
@@ -313,17 +498,24 @@ fun AddExpenseDialog(
                     HorizontalDivider()
 
                     Spacer(Modifier.height(16.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer)
-                            .clickable { showSplit = !showSplit }
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                    ) {
-                        Text(
-                            "Paid by you and split equally",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Paid by ", style = MaterialTheme.typography.titleSmall)
+                        InlineToggleButton(
+                            label = payerButtonLabel,
+                            expanded = showSplit,
+                            onClick = {
+                                hideKeypadAndKeyboard()
+                                showSplit = !showSplit
+                            }
+                        )
+                        Text(" and split ", style = MaterialTheme.typography.titleSmall)
+                        InlineToggleButton(
+                            label = splitButtonLabel,
+                            expanded = showSplitOptions,
+                            onClick = {
+                                hideKeypadAndKeyboard()
+                                showSplitOptions = !showSplitOptions
+                            }
                         )
                     }
                     Text(
@@ -345,6 +537,7 @@ fun AddExpenseDialog(
                                 Checkbox(
                                     checked = isSelected,
                                     onCheckedChange = { checked ->
+                                        hideKeypadAndKeyboard()
                                         if (checked) selectedPayerIds.add(member.id)
                                         else {
                                             selectedPayerIds.remove(member.id)
@@ -358,6 +551,7 @@ fun AddExpenseDialog(
                                     OutlinedTextField(
                                         value = payerAmounts[member.id] ?: "",
                                         onValueChange = { input ->
+                                            showKeypad = false
                                             if (isValidNumber(input)) {
                                                 payerAmounts[member.id] = input
                                                 redistributePayers(
@@ -367,7 +561,11 @@ fun AddExpenseDialog(
                                                 )
                                             }
                                         },
-                                        modifier = Modifier.width(92.dp),
+                                        modifier = Modifier
+                                            .width(92.dp)
+                                            .onFocusChanged { focusState ->
+                                                if (focusState.isFocused) showKeypad = false
+                                            },
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                                     )
@@ -379,6 +577,168 @@ fun AddExpenseDialog(
                                 "Paid amounts must add up to the total. Difference: ${formatAmount(kotlin.math.abs(paid - total))}",
                                 color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+
+                    if (showSplitOptions) {
+                        Spacer(Modifier.height(12.dp))
+                        Text("Split equally", style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(8.dp))
+                        val splitModeEntries = listOf(
+                            "By shares" to SplitMode.SHARES,
+                            "By %" to SplitMode.PERCENTAGE,
+                            "By amount" to SplitMode.AMOUNT
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            splitModeEntries.forEach { (label, mode) ->
+                                val selected = splitMode == mode
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (selected) {
+                                                MaterialTheme.colorScheme.primaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceVariant
+                                            }
+                                        )
+                                        .clickable {
+                                            hideKeypadAndKeyboard()
+                                            changeSplitMode(mode)
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        val splitUnit = when (splitMode) {
+                            SplitMode.SHARES -> "share"
+                            SplitMode.PERCENTAGE -> "%"
+                            SplitMode.AMOUNT -> "$"
+                        }
+                        orderedMembers
+                            .filter { involvedIds.contains(it.id) }
+                            .forEach { member ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        memberLabel(member),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (splitMode == SplitMode.SHARES) {
+                                        IconButton(
+                                            onClick = { adjustShares(member.id, -1) },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Remove,
+                                                contentDescription = "Reduce share",
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                    OutlinedTextField(
+                                        value = involvedWeights[member.id] ?: "",
+                                        onValueChange = { input ->
+                                            showKeypad = false
+                                            if (splitMode == SplitMode.SHARES) {
+                                                val shares = input.toIntOrNull()
+                                                if (shares != null && shares >= 1) {
+                                                    involvedWeights[member.id] = shares.toString()
+                                                }
+                                            } else if (isValidNumber(input)) {
+                                                involvedWeights[member.id] = input
+                                                if (input.toDoubleOrNull() != null) {
+                                                    when (splitMode) {
+                                                        SplitMode.PERCENTAGE -> {
+                                                            if (!touchedPercentIds.contains(member.id)) {
+                                                                touchedPercentIds.add(member.id)
+                                                            }
+                                                            rebalanceInvolvedValues()
+                                                        }
+                                                        SplitMode.AMOUNT -> {
+                                                            if (!touchedAmountIds.contains(member.id)) {
+                                                                touchedAmountIds.add(member.id)
+                                                            }
+                                                            rebalanceInvolvedValues()
+                                                        }
+                                                        SplitMode.SHARES -> Unit
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .width(if (splitMode == SplitMode.SHARES) 64.dp else 88.dp)
+                                            .onFocusChanged { focusState ->
+                                                if (focusState.isFocused) showKeypad = false
+                                            },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                                    )
+                                    if (splitMode == SplitMode.SHARES) {
+                                        IconButton(
+                                            onClick = { adjustShares(member.id, 1) },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Add,
+                                                contentDescription = "Add share",
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        splitUnit,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        Spacer(Modifier.height(8.dp))
+                        val splitTotalText = when (splitMode) {
+                            SplitMode.SHARES -> "Total shares: ${formatSplitValue(weightSum)}"
+                            SplitMode.PERCENTAGE -> "Total: ${formatSplitValue(weightSum)}%"
+                            SplitMode.AMOUNT ->
+                                "Total: ${'$'}${formatSplitValue(weightSum)} of ${'$'}${formatSplitValue(total ?: 0.0)}"
+                        }
+                        Text(
+                            splitTotalText,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (splitTotalValid) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            }
+                        )
+                        if (!splitTotalValid) {
+                            Text(
+                                when (splitMode) {
+                                    SplitMode.SHARES -> "Shares must be whole numbers of 1 or more."
+                                    SplitMode.PERCENTAGE -> "Percentages must add up to 100%."
+                                    SplitMode.AMOUNT -> "Amounts must add up to the total expense."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
                             )
                         }
                     }
@@ -395,14 +755,52 @@ fun AddExpenseDialog(
                     Spacer(Modifier.height(20.dp))
                     MetadataToolbar(
                         groupLabel = if (groupName.isBlank()) "Group" else groupName.take(12),
-                        onHint = { hint = it }
+                        onHint = {
+                            hideKeypadAndKeyboard()
+                            hint = it
+                        }
                     )
                 }
 
-                HorizontalDivider()
-                NumberKeypad(onKey = { handleKey(it) })
+                if (showKeypad) {
+                    HorizontalDivider()
+                    NumberKeypad(onKey = { handleKey(it) })
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun InlineToggleButton(
+    label: String,
+    expanded: Boolean,
+    onClick: () -> Unit
+) {
+    val backgroundColor = if (expanded) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    val contentColor = if (expanded) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(backgroundColor)
+            .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.titleSmall,
+            color = contentColor
+        )
     }
 }
 
@@ -491,5 +889,12 @@ private fun NumberKeypad(onKey: (String) -> Unit) {
         }
     }
 }
+
+private fun formatSplitValue(value: Double): String =
+    if (kotlin.math.abs(value - value.toLong()) < 0.001) {
+        value.toLong().toString()
+    } else {
+        formatAmount(value)
+    }
 
 private fun formatAmount(value: Double): String = String.format(Locale.US, "%.2f", value)

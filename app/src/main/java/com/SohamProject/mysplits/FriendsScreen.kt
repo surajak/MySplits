@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -29,6 +30,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -149,6 +151,20 @@ fun FriendsScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = {
+                        if (groups.isEmpty()) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Create a group before adding members")
+                            }
+                        } else {
+                            showGroupPicker = true
+                        }
+                    }) {
+                        Icon(
+                            Icons.Default.PersonAdd,
+                            contentDescription = "Add member"
+                        )
+                    }
                     Box {
                         TextButton(onClick = { sortMenuExpanded = true }) {
                             Icon(
@@ -199,15 +215,6 @@ fun FriendsScreen(
                         scope.launch {
                             snackbarHostState.showSnackbar("${tab.name.lowercase()} coming soon")
                         }
-                    }
-                },
-                onAddExpense = {
-                    if (groups.isEmpty()) {
-                        scope.launch {
-                            snackbarHostState.showSnackbar("Create a group before adding members")
-                        }
-                    } else {
-                        showGroupPicker = true
                     }
                 }
             )

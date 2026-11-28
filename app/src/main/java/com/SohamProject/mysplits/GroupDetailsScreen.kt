@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Receipt
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -48,6 +49,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -85,6 +87,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -351,9 +354,34 @@ fun GroupDetailsScreen(
                             snackbarHostState.showSnackbar("${tab.name.lowercase()} coming soon")
                         }
                     }
-                },
-                onAddExpense = { showAddExpenseDialog = true }
+                }
             )
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { showAddExpenseDialog = true },
+                modifier = Modifier.padding(end = 16.dp, bottom = 16.dp),
+                shape = CircleShape,
+                containerColor = Color(0xFF1CC29F),
+                contentColor = Color.White,
+                elevation = FloatingActionButtonDefaults.elevation(
+                    defaultElevation = 6.dp,
+                    pressedElevation = 8.dp
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Receipt,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "Add expense",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.15.sp
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
@@ -665,14 +693,14 @@ fun GroupDetailsScreen(
         }
 
         expenseToView?.let { expense ->
-            ExpenseDetailPlaceholder(
+            ExpenseDetailScreen(
                 expense = expense,
-                onDismiss = { expenseToView = null },
-                onMoreCharts = {
-                    scope.launch {
-                        snackbarHostState.showSnackbar("Detailed charts coming soon")
-                    }
-                }
+                payers = allPayers.filter { it.expenseId == expense.id },
+                shares = allShares.filter { it.expenseId == expense.id },
+                members = members,
+                selfPersonId = selfPersonIds[currentGroup.id],
+                personIdOf = { member -> viewModel.personIdOf(member) },
+                onDismiss = { expenseToView = null }
             )
         }
     }
@@ -868,42 +896,6 @@ private fun SpendingTrendsCard(onMoreCharts: () -> Unit) {
                 Icon(Icons.Default.BarChart, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("View more charts")
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExpenseDetailPlaceholder(
-    expense: Expense,
-    onDismiss: () -> Unit,
-    onMoreCharts: () -> Unit
-) {
-    Dialog(onDismissRequest = onDismiss) {
-        ElevatedCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(expense.description, style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "$${formatMoney(expense.totalAmount)}",
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MintDark
-                )
-                Text(
-                    "Split breakdown and individual shares coming soon",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                SpendingTrendsCard(onMoreCharts = onMoreCharts)
-                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
-                    Text("Close")
-                }
             }
         }
     }

@@ -94,11 +94,6 @@ fun AccountScreen(
                             snackbarHostState.showSnackbar("${tab.name.lowercase()} coming soon")
                         }
                     }
-                },
-                onAddExpense = {
-                    scope.launch {
-                        snackbarHostState.showSnackbar("Open a group to add an expense")
-                    }
                 }
             )
         },

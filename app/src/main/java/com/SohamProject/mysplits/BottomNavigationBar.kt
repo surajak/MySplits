@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Groups
@@ -27,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -46,8 +43,7 @@ val BottomTab.isImplemented: Boolean
 @Composable
 fun MySplitsBottomBar(
     activeTab: BottomTab,
-    onTabSelected: (BottomTab) -> Unit,
-    onAddExpense: () -> Unit
+    onTabSelected: (BottomTab) -> Unit
 ) {
     val inactive = Color(0xFF5C6670)
 
@@ -81,28 +77,6 @@ fun MySplitsBottomBar(
                     inactiveColor = inactive,
                     onClick = { onTabSelected(BottomTab.GROUPS) }
                 )
-
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 48.dp, height = 36.dp)
-                            .shadow(3.dp, RoundedCornerShape(8.dp))
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Mint)
-                            .clickable(onClick = onAddExpense),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.Add,
-                            contentDescription = "Add expense",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
 
                 ActivityTabItem(
                     modifier = Modifier.weight(1f),
