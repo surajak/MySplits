@@ -397,7 +397,13 @@ fun GroupDetailsScreen(
                         items(items = expenses, key = { it.id }) { expense ->
                             val payersForExpense = allPayers.filter { it.expenseId == expense.id }
                             val payerNames = payersForExpense.mapNotNull { payer ->
-                                members.find { it.id == payer.memberId }?.name
+                                members.find { it.id == payer.memberId }?.let { member ->
+                                    if (viewModel.personIdOf(member) == selfPersonIds[currentGroup.id]) {
+                                        "YOU"
+                                    } else {
+                                        member.name
+                                    }
+                                }
                             }
 
                             val dismissState = rememberSwipeToDismissBoxState(
