@@ -89,15 +89,19 @@ fun FriendsScreen(
 
     val friends = remember(members, groups, sortMode, userName, selfPersonIds) {
         val groupMap = groups.associateBy { it.id }
-        val chosenName = members.firstOrNull { member ->
-            viewModel.personIdOf(member) in selfPersonIds.values
-        }?.name
-        val displayName = chosenName ?: userName
+        val selfPersonIdSet = selfPersonIds.values.toSet()
+        val selfGroups = members
+            .filter { viewModel.personIdOf(it) in selfPersonIdSet }
+            .mapNotNull { groupMap[it.groupId]?.name }
+            .distinct()
+            .joinToString(", ")
         val selfItem = FriendItem(
             id = Int.MIN_VALUE,
             personId = "",
             label = "YOU",
-            groupName = displayName.ifBlank { "Add your name in Account" },
+            groupName = selfGroups.ifBlank {
+                userName.ifBlank { "Add your name in Account" }
+            },
             isOffline = false,
             isSelf = true
         )
