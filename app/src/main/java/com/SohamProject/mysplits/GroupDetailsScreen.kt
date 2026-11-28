@@ -523,8 +523,12 @@ fun GroupDetailsScreen(
         }
 
         if (showAddExpenseDialog) {
+            val selfMemberId = members.firstOrNull {
+                viewModel.personIdOf(it) == selfPersonIds[currentGroup.id]
+            }?.id
             AddExpenseDialog(
                 members = members,
+                selfMemberId = selfMemberId,
                 groupName = currentGroup.name,
                 onDismiss = { showAddExpenseDialog = false },
                 onConfirm = { description, amount, payers, involved ->

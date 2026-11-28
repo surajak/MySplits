@@ -61,6 +61,7 @@ private val CategoryPink = Color(0xFFF06292)
 @Composable
 fun AddExpenseDialog(
     members: List<Member>,
+    selfMemberId: Int? = null,
     groupName: String = "",
     initialDescription: String = "",
     initialAmount: Double? = null,
@@ -77,35 +78,44 @@ fun AddExpenseDialog(
     var showSplit by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf("") }
 
-    val selectedPayerIds = remember(initialPayers) {
+    val orderedMembers = remember(members, selfMemberId) {
+        val self = members.firstOrNull { it.id == selfMemberId }
+        if (self != null) listOf(self) + members.filterNot { it.id == self.id } else members
+    }
+    val defaultPayerId = selfMemberId ?: orderedMembers.firstOrNull()?.id
+
+    fun memberLabel(member: Member): String =
+        if (member.id == selfMemberId) "YOU" else member.name
+
+    val selectedPayerIds = remember(initialPayers, defaultPayerId) {
         mutableStateListOf<Int>().apply {
             if (initialPayers.isNotEmpty()) addAll(initialPayers.keys)
-            else members.firstOrNull()?.id?.let { add(it) }
+            else defaultPayerId?.let { add(it) }
         }
     }
-    val payerAmounts = remember(initialPayers) {
+    val payerAmounts = remember(initialPayers, defaultPayerId, initialAmount) {
         mutableStateMapOf<Int, String>().apply {
             if (initialPayers.isNotEmpty()) {
                 initialPayers.forEach { (id, amount) -> put(id, formatAmount(amount)) }
             } else {
-                members.firstOrNull()?.id?.let { id ->
+                defaultPayerId?.let { id ->
                     put(id, initialAmount?.let { formatAmount(it) } ?: "")
                 }
             }
         }
     }
-    val involvedIds = remember(initialWeights) {
+    val involvedIds = remember(initialWeights, orderedMembers) {
         mutableStateListOf<Int>().apply {
             if (initialWeights.isNotEmpty()) addAll(initialWeights.keys)
-            else addAll(members.map { it.id })
+            else addAll(orderedMembers.map { it.id })
         }
     }
-    val involvedWeights = remember(initialWeights) {
+    val involvedWeights = remember(initialWeights, orderedMembers) {
         mutableStateMapOf<Int, String>().apply {
             if (initialWeights.isNotEmpty()) {
                 initialWeights.forEach { (id, weight) -> put(id, formatAmount(weight)) }
             } else {
-                members.forEach { put(it.id, formatAmount(it.defaultWeight)) }
+                orderedMembers.forEach { put(it.id, formatAmount(it.defaultWeight)) }
             }
         }
     }
@@ -218,7 +228,7 @@ fun AddExpenseDialog(
 
                     if (showPeople) {
                         Spacer(Modifier.height(12.dp))
-                        members.forEach { member ->
+                        orderedMembers.forEach { member ->
                             val isInvolved = involvedIds.contains(member.id)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -231,7 +241,7 @@ fun AddExpenseDialog(
                                         else involvedIds.remove(member.id)
                                     }
                                 )
-                                Text(member.name, modifier = Modifier.weight(1f))
+                                Text(memberLabel(member), modifier = Modifier.weight(1f))
                                 if (isInvolved) {
                                     OutlinedTextField(
                                         value = involvedWeights[member.id] ?: "1.0",
@@ -326,7 +336,7 @@ fun AddExpenseDialog(
                     if (showSplit) {
                         Spacer(Modifier.height(12.dp))
                         Text("Who paid?", style = MaterialTheme.typography.titleSmall)
-                        members.forEach { member ->
+                        orderedMembers.forEach { member ->
                             val isSelected = selectedPayerIds.contains(member.id)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -343,7 +353,7 @@ fun AddExpenseDialog(
                                         splitPayersEvenly()
                                     }
                                 )
-                                Text(member.name, modifier = Modifier.weight(1f))
+                                Text(memberLabel(member), modifier = Modifier.weight(1f))
                                 if (isSelected) {
                                     OutlinedTextField(
                                         value = payerAmounts[member.id] ?: "",
