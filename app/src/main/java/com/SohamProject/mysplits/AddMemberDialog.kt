@@ -18,12 +18,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Arrangement
 
 @Composable
-fun AddMemberDialog(onDismiss: () -> Unit, onConfirm: (String, Double) -> Unit) {
+fun AddMemberDialog(
+    existingNames: List<String> = emptyList(),
+    onDismiss: () -> Unit,
+    onConfirm: (String, Double) -> Unit
+) {
     var name by remember { mutableStateOf("") }
     var weightString by remember { mutableStateOf("1.0") }
 
+    val trimmedName = name.trim()
     val weight = weightString.toDoubleOrNull()
-    val valid = name.isNotBlank() && weight != null && weight > 0
+    val alreadyAdded = existingNames.any { it.equals(trimmedName, ignoreCase = true) }
+    val valid = trimmedName.isNotBlank() && weight != null && weight > 0 && !alreadyAdded
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -53,10 +59,17 @@ fun AddMemberDialog(onDismiss: () -> Unit, onConfirm: (String, Double) -> Unit) 
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
+                if (alreadyAdded) {
+                    Text(
+                        "Already added in this group.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(name.trim(), weight!!) }, enabled = valid) {
+            Button(onClick = { onConfirm(trimmedName, weight!!) }, enabled = valid) {
                 Text("Add")
             }
         },

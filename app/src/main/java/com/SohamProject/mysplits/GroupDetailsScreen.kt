@@ -535,9 +535,13 @@ fun GroupDetailsScreen(
         }
 
         if (showMemberPickerDialog) {
+            val existingPersonIds = (
+                members.map { viewModel.personIdOf(it) } + selfPersonIds.values
+                ).toSet()
             PickMemberDialog(
                 candidates = allMembers
                     .filterNot { it.groupId == currentGroup.id }
+                    .filterNot { viewModel.personIdOf(it) in existingPersonIds }
                     .distinctBy { viewModel.personIdOf(it) },
                 groupNames = allGroups.associateBy { it.id }.mapValues { it.value.name },
                 onPick = { member ->
@@ -557,6 +561,7 @@ fun GroupDetailsScreen(
 
         if (showAddMemberDialog) {
             AddMemberDialog(
+                existingNames = members.map { it.name },
                 onDismiss = { showAddMemberDialog = false },
                 onConfirm = { name, weight ->
                     viewModel.addMember(group.id, name, weight)

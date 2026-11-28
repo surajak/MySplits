@@ -266,6 +266,7 @@ fun FriendsScreen(
     pendingGroup?.let { group ->
         if (showAddMember) {
             AddMemberDialog(
+                existingNames = members.filter { it.groupId == group.id }.map { it.name },
                 onDismiss = { showAddMember = false },
                 onConfirm = { name, weight ->
                     viewModel.addMember(group.id, name, weight)
