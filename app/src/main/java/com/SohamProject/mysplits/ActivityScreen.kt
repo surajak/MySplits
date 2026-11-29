@@ -39,6 +39,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,7 +85,7 @@ fun ActivityScreen(
         return group?.name ?: "Unknown group"
     }
 
-    fun expenseEventText(expense: Expense): String {
+    fun expenseEventText(expense: Expense): AnnotatedString {
         val payersForExpense = allPayers.filter { it.expenseId == expense.id }
         val payerNames = payersForExpense.mapNotNull { payer ->
             if (isSelfMember(payer.memberId, expense.groupId)) "You" else memberName(payer.memberId)
@@ -91,7 +95,22 @@ fun ActivityScreen(
             payerNames.size == 1 -> payerNames.first()
             else -> payerNames.joinToString(", ")
         }
-        return "$payerText spent on ${expense.description}"
+        return buildAnnotatedString {
+            append(payerText)
+            append(" spent on ${expense.description}")
+            // Italicize "You" occurrences
+            val youIndices = mutableListOf<Int>()
+            var searchFrom = 0
+            while (true) {
+                val idx = payerText.indexOf("You", searchFrom)
+                if (idx == -1) break
+                youIndices.add(idx)
+                searchFrom = idx + 3
+            }
+            youIndices.forEach { start ->
+                addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, start + 3)
+            }
+        }
     }
 
     if (allExpenses.isEmpty()) {

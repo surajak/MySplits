@@ -52,6 +52,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -92,6 +94,11 @@ fun AddExpenseDialog(
     val currency by viewModel.currency.collectAsState()
     val touchedPercentIds = remember { mutableStateListOf<Int>() }
     val touchedAmountIds = remember { mutableStateListOf<Int>() }
+
+    fun closeSplitDropdowns() {
+        showSplit = false
+        showSplitOptions = false
+    }
 
     val orderedMembers = remember(members, selfMemberId) {
         val self = members.firstOrNull { it.id == selfMemberId }
@@ -364,6 +371,7 @@ fun AddExpenseDialog(
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(MaterialTheme.colorScheme.primaryContainer)
                                 .clickable {
+                                    closeSplitDropdowns()
                                     showPeople = !showPeople
                                 }
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
@@ -387,6 +395,7 @@ fun AddExpenseDialog(
                                 Checkbox(
                                     checked = isInvolved,
                                     onCheckedChange = { checked ->
+                                        closeSplitDropdowns()
                                         if (checked) addInvolvedMember(member.id)
                                         else removeInvolvedMember(member.id)
                                     }
@@ -405,20 +414,32 @@ fun AddExpenseDialog(
                     Spacer(Modifier.height(20.dp))
                     val detectedCategory = SpendingCategory.detectCategory(description)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        CategoryBadge(
-                            category = detectedCategory,
-                            modifier = Modifier.size(40.dp),
-                            size = 40.dp,
-                            cornerRadius = 8.dp
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clickable { closeSplitDropdowns() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CategoryBadge(
+                                category = detectedCategory,
+                                modifier = Modifier.size(40.dp),
+                                size = 40.dp,
+                                cornerRadius = 8.dp
+                            )
+                        }
                         Spacer(Modifier.width(12.dp))
                         OutlinedTextField(
                             value = description,
                             onValueChange = {
+                                closeSplitDropdowns()
                                 description = it
                             },
                             placeholder = { Text("Enter expense title") },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { focusState ->
+                                    if (focusState.isFocused) closeSplitDropdowns()
+                                },
                             singleLine = true
                         )
                     }
@@ -431,7 +452,10 @@ fun AddExpenseDialog(
 
                     Spacer(Modifier.height(20.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { showCurrencyPicker = true }) {
+                        TextButton(onClick = {
+                            closeSplitDropdowns()
+                            showCurrencyPicker = true
+                        }) {
                             Text(
                                 currency,
                                 style = MaterialTheme.typography.headlineMedium,
@@ -440,9 +464,15 @@ fun AddExpenseDialog(
                         }
                         OutlinedTextField(
                             value = totalAmountString,
-                            onValueChange = { totalAmountString = it },
+                            onValueChange = {
+                                closeSplitDropdowns()
+                                totalAmountString = it
+                            },
                             modifier = Modifier
-                                .weight(1f),
+                                .weight(1f)
+                                .onFocusChanged { focusState ->
+                                    if (focusState.isFocused) closeSplitDropdowns()
+                                },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                         )
@@ -456,6 +486,7 @@ fun AddExpenseDialog(
                             label = payerButtonLabel,
                             expanded = showSplit,
                             onClick = {
+                                closeSplitDropdowns()
                                 showSplit = !showSplit
                             }
                         )
@@ -464,6 +495,7 @@ fun AddExpenseDialog(
                             label = splitButtonLabel,
                             expanded = showSplitOptions,
                             onClick = {
+                                closeSplitDropdowns()
                                 showSplitOptions = !showSplitOptions
                             }
                         )
@@ -487,6 +519,7 @@ fun AddExpenseDialog(
                                 Checkbox(
                                     checked = isSelected,
                                     onCheckedChange = { checked ->
+                                        closeSplitDropdowns()
                                         if (checked) selectedPayerIds.add(member.id)
                                         else {
                                             selectedPayerIds.remove(member.id)
@@ -558,6 +591,7 @@ fun AddExpenseDialog(
                                             }
                                         )
                                         .clickable {
+                                            closeSplitDropdowns()
                                             changeSplitMode(mode)
                                         }
                                         .padding(vertical = 8.dp),
@@ -597,7 +631,10 @@ fun AddExpenseDialog(
                                     )
                                     if (splitMode == SplitMode.SHARES) {
                                         IconButton(
-                                            onClick = { adjustShares(member.id, -1) },
+                                            onClick = {
+                                                closeSplitDropdowns()
+                                                adjustShares(member.id, -1)
+                                            },
                                             modifier = Modifier.size(32.dp)
                                         ) {
                                             Icon(
@@ -610,6 +647,7 @@ fun AddExpenseDialog(
                                     OutlinedTextField(
                                         value = involvedWeights[member.id] ?: "",
                                         onValueChange = { input ->
+                                            closeSplitDropdowns()
                                             if (splitMode == SplitMode.SHARES) {
                                                 val shares = input.toIntOrNull()
                                                 if (shares != null && shares >= 1) {
@@ -637,13 +675,19 @@ fun AddExpenseDialog(
                                             }
                                         },
                                         modifier = Modifier
-                                            .width(if (splitMode == SplitMode.SHARES) 64.dp else 88.dp),
+                                            .width(if (splitMode == SplitMode.SHARES) 64.dp else 88.dp)
+                                            .onFocusChanged { focusState ->
+                                                if (focusState.isFocused) closeSplitDropdowns()
+                                            },
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                                     )
                                     if (splitMode == SplitMode.SHARES) {
                                         IconButton(
-                                            onClick = { adjustShares(member.id, 1) },
+                                            onClick = {
+                                                closeSplitDropdowns()
+                                                adjustShares(member.id, 1)
+                                            },
                                             modifier = Modifier.size(32.dp)
                                         ) {
                                             Icon(
@@ -702,6 +746,7 @@ fun AddExpenseDialog(
                     Spacer(Modifier.height(20.dp))
                     MetadataToolbar(
                         groupLabel = if (groupName.isBlank()) "Group" else groupName.take(12),
+                        closeDropdowns = ::closeSplitDropdowns,
                         onHint = {
                             hint = it
                         }
@@ -796,20 +841,40 @@ private fun InlineToggleButton(
 }
 
 @Composable
-private fun MetadataToolbar(groupLabel: String, onHint: (String) -> Unit) {
+private fun MetadataToolbar(
+    groupLabel: String,
+    closeDropdowns: () -> Unit,
+    onHint: (String) -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        MetaAction(Icons.Default.CalendarToday, "Today") { onHint("Date picker coming soon") }
-        MetaAction(Icons.Default.Groups, groupLabel) { onHint("Group switcher coming soon") }
-        MetaAction(Icons.Default.PhotoCamera, "Receipt") { onHint("Receipt upload coming soon") }
-        MetaAction(Icons.AutoMirrored.Filled.Note, "Notes") { onHint("Notes coming soon") }
+        MetaAction(Icons.Default.CalendarToday, "Today") {
+            closeDropdowns()
+            onHint("Date picker coming soon")
+        }
+        MetaAction(Icons.Default.Groups, groupLabel) {
+            closeDropdowns()
+            onHint("Group switcher coming soon")
+        }
+        MetaAction(Icons.Default.PhotoCamera, "Receipt") {
+            closeDropdowns()
+            onHint("Receipt upload coming soon")
+        }
+        MetaAction(Icons.AutoMirrored.Filled.Note, "Notes") {
+            closeDropdowns()
+            onHint("Notes coming soon")
+        }
     }
 }
 
 @Composable
-private fun MetaAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun MetaAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
