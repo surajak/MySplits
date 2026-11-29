@@ -19,17 +19,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.automirrored.filled.Note
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocalTaxi
+import androidx.compose.material.icons.automirrored.filled.Note
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.Checkbox
-
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,7 +36,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -48,11 +52,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -65,6 +68,7 @@ private enum class SplitMode { SHARES, PERCENTAGE, AMOUNT }
 
 @Composable
 fun AddExpenseDialog(
+    viewModel: SplitViewModel,
     members: List<Member>,
     selfMemberId: Int? = null,
     groupName: String = "",
@@ -83,20 +87,11 @@ fun AddExpenseDialog(
     var showSplit by remember { mutableStateOf(false) }
     var showSplitOptions by remember { mutableStateOf(false) }
     var splitMode by remember { mutableStateOf(SplitMode.SHARES) }
-    var showKeypad by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf("") }
+    var showCurrencyPicker by remember { mutableStateOf(false) }
+    val currency by viewModel.currency.collectAsState()
     val touchedPercentIds = remember { mutableStateListOf<Int>() }
     val touchedAmountIds = remember { mutableStateListOf<Int>() }
-    val focusManager = LocalFocusManager.current
-
-    fun hideKeypad() {
-        showKeypad = false
-    }
-
-    fun hideKeypadAndKeyboard() {
-        showKeypad = false
-        focusManager.clearFocus()
-    }
 
     val orderedMembers = remember(members, selfMemberId) {
         val self = members.firstOrNull { it.id == selfMemberId }
@@ -105,7 +100,7 @@ fun AddExpenseDialog(
     val defaultPayerId = selfMemberId ?: orderedMembers.firstOrNull()?.id
 
     fun memberLabel(member: Member): String =
-        if (member.id == selfMemberId) "YOU" else member.name
+        if (member.id == selfMemberId) "You" else member.name
 
     val selectedPayerIds = remember(initialPayers, defaultPayerId) {
         mutableStateListOf<Int>().apply {
@@ -220,7 +215,6 @@ fun AddExpenseDialog(
     }
 
     fun adjustShares(id: Int, delta: Int) {
-        hideKeypadAndKeyboard()
         val current = involvedWeights[id]?.toDoubleOrNull() ?: 1.0
         involvedWeights[id] = maxOf(1.0, current + delta).toLong().toString()
     }
@@ -274,24 +268,6 @@ fun AddExpenseDialog(
         targets.forEach { id -> payerAmounts[id] = formatAmount(split) }
     }
 
-    fun handleKey(key: String) {
-        when (key) {
-            "del" -> if (totalAmountString.isNotEmpty()) {
-                totalAmountString = totalAmountString.dropLast(1)
-            }
-            "." -> if (!totalAmountString.contains(".")) {
-                totalAmountString = if (totalAmountString.isEmpty()) "0." else "$totalAmountString."
-            }
-            else -> if (totalAmountString.length < 12) {
-                totalAmountString += key
-            }
-        }
-        if (selectedPayerIds.size == 1) {
-            payerAmounts[selectedPayerIds.first()] = totalAmountString
-        }
-        if (splitMode == SplitMode.AMOUNT) rebalanceInvolvedValues()
-    }
-
     val finalPayers = payerAmounts.mapValues { it.value.toDoubleOrNull() ?: 0.0 }
     val paid = finalPayers.values.sum()
     val finalInvolved = involvedIds.associateWith { id ->
@@ -324,7 +300,7 @@ fun AddExpenseDialog(
 
     val payerLabels = orderedMembers
         .filter { selectedPayerIds.contains(it.id) }
-        .map { member -> if (member.id == selfMemberId) "you" else member.name }
+        .map { member -> if (member.id == selfMemberId) "You" else member.name }
     val payerButtonLabel = payerLabels.joinToString(", ").ifBlank { "who" }
     val splitButtonLabel = when (splitMode) {
         SplitMode.SHARES -> "equally"
@@ -388,7 +364,6 @@ fun AddExpenseDialog(
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(MaterialTheme.colorScheme.primaryContainer)
                                 .clickable {
-                                    hideKeypadAndKeyboard()
                                     showPeople = !showPeople
                                 }
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
@@ -412,12 +387,17 @@ fun AddExpenseDialog(
                                 Checkbox(
                                     checked = isInvolved,
                                     onCheckedChange = { checked ->
-                                        hideKeypadAndKeyboard()
                                         if (checked) addInvolvedMember(member.id)
                                         else removeInvolvedMember(member.id)
                                     }
                                 )
-                                Text(memberLabel(member), modifier = Modifier.weight(1f))
+                                Text(
+                                    text = if (member.id == selfMemberId) "You" else member.name,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontStyle = if (member.id == selfMemberId) FontStyle.Italic else FontStyle.Normal
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }
@@ -436,14 +416,9 @@ fun AddExpenseDialog(
                             value = description,
                             onValueChange = {
                                 description = it
-                                showKeypad = false
                             },
                             placeholder = { Text("Enter expense title") },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onFocusChanged { focusState ->
-                                    if (focusState.isFocused) showKeypad = false
-                                },
+                            modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
                     }
@@ -455,31 +430,21 @@ fun AddExpenseDialog(
                     )
 
                     Spacer(Modifier.height(20.dp))
-                    Row(
-                        modifier = Modifier.clickable {
-                            focusManager.clearFocus()
-                            showKeypad = true
-                        },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(onClick = {
-                            hideKeypadAndKeyboard()
-                            hint = "Currency: USD · more currencies coming soon"
-                        }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { showCurrencyPicker = true }) {
                             Text(
-                                "$",
+                                currency,
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        Text(
-                            if (totalAmountString.isEmpty()) "0" else totalAmountString,
-                            style = MaterialTheme.typography.displaySmall.copy(
-                                fontSize = 44.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.End
+                        OutlinedTextField(
+                            value = totalAmountString,
+                            onValueChange = { totalAmountString = it },
+                            modifier = Modifier
+                                .weight(1f),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                         )
                     }
                     HorizontalDivider()
@@ -491,7 +456,6 @@ fun AddExpenseDialog(
                             label = payerButtonLabel,
                             expanded = showSplit,
                             onClick = {
-                                hideKeypadAndKeyboard()
                                 showSplit = !showSplit
                             }
                         )
@@ -500,7 +464,6 @@ fun AddExpenseDialog(
                             label = splitButtonLabel,
                             expanded = showSplitOptions,
                             onClick = {
-                                hideKeypadAndKeyboard()
                                 showSplitOptions = !showSplitOptions
                             }
                         )
@@ -524,7 +487,6 @@ fun AddExpenseDialog(
                                 Checkbox(
                                     checked = isSelected,
                                     onCheckedChange = { checked ->
-                                        hideKeypadAndKeyboard()
                                         if (checked) selectedPayerIds.add(member.id)
                                         else {
                                             selectedPayerIds.remove(member.id)
@@ -533,12 +495,17 @@ fun AddExpenseDialog(
                                         splitPayersEvenly()
                                     }
                                 )
-                                Text(memberLabel(member), modifier = Modifier.weight(1f))
+                                Text(
+                                    text = if (member.id == selfMemberId) "You" else member.name,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontStyle = if (member.id == selfMemberId) FontStyle.Italic else FontStyle.Normal
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
                                 if (isSelected) {
                                     OutlinedTextField(
                                         value = payerAmounts[member.id] ?: "",
                                         onValueChange = { input ->
-                                            showKeypad = false
                                             if (isValidNumber(input)) {
                                                 payerAmounts[member.id] = input
                                                 redistributePayers(
@@ -548,11 +515,7 @@ fun AddExpenseDialog(
                                                 )
                                             }
                                         },
-                                        modifier = Modifier
-                                            .width(92.dp)
-                                            .onFocusChanged { focusState ->
-                                                if (focusState.isFocused) showKeypad = false
-                                            },
+                                        modifier = Modifier.width(92.dp),
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                                     )
@@ -595,7 +558,6 @@ fun AddExpenseDialog(
                                             }
                                         )
                                         .clickable {
-                                            hideKeypadAndKeyboard()
                                             changeSplitMode(mode)
                                         }
                                         .padding(vertical = 8.dp),
@@ -627,8 +589,10 @@ fun AddExpenseDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        memberLabel(member),
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        text = if (member.id == selfMemberId) "You" else member.name,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontStyle = if (member.id == selfMemberId) FontStyle.Italic else FontStyle.Normal
+                                        ),
                                         modifier = Modifier.weight(1f)
                                     )
                                     if (splitMode == SplitMode.SHARES) {
@@ -646,7 +610,6 @@ fun AddExpenseDialog(
                                     OutlinedTextField(
                                         value = involvedWeights[member.id] ?: "",
                                         onValueChange = { input ->
-                                            showKeypad = false
                                             if (splitMode == SplitMode.SHARES) {
                                                 val shares = input.toIntOrNull()
                                                 if (shares != null && shares >= 1) {
@@ -674,10 +637,7 @@ fun AddExpenseDialog(
                                             }
                                         },
                                         modifier = Modifier
-                                            .width(if (splitMode == SplitMode.SHARES) 64.dp else 88.dp)
-                                            .onFocusChanged { focusState ->
-                                                if (focusState.isFocused) showKeypad = false
-                                            },
+                                            .width(if (splitMode == SplitMode.SHARES) 64.dp else 88.dp),
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                                     )
@@ -743,15 +703,59 @@ fun AddExpenseDialog(
                     MetadataToolbar(
                         groupLabel = if (groupName.isBlank()) "Group" else groupName.take(12),
                         onHint = {
-                            hideKeypadAndKeyboard()
                             hint = it
                         }
                     )
                 }
 
-                if (showKeypad) {
-                    HorizontalDivider()
-                    NumberKeypad(onKey = { handleKey(it) })
+                if (showCurrencyPicker) {
+                    AlertDialog(
+                        onDismissRequest = { showCurrencyPicker = false },
+                        title = { Text("Select currency") },
+                        text = {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().height(300.dp)
+                            ) {
+                                viewModel.currencyOptions.forEach { option ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                viewModel.setCurrency(option.symbol)
+                                                showCurrencyPicker = false
+                                            }
+                                            .padding(vertical = 12.dp, horizontal = 16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Text(
+                                            text = option.symbol,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = option.name,
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                            Text(
+                                                text = option.country,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    HorizontalDivider()
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showCurrencyPicker = false }) { Text("Done") }
+                        }
+                    )
                 }
             }
         }
@@ -825,55 +829,6 @@ private fun MetaAction(icon: ImageVector, label: String, onClick: () -> Unit) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-    }
-}
-
-@Composable
-private fun NumberKeypad(onKey: (String) -> Unit) {
-    val rows = listOf(
-        listOf("1", "2", "3"),
-        listOf("4", "5", "6"),
-        listOf("7", "8", "9"),
-        listOf(".", "0", "del")
-    )
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        rows.forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                row.forEach { key ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable { onKey(key) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (key == "del") {
-                            Icon(
-                                Icons.AutoMirrored.Filled.Backspace,
-                                contentDescription = "Delete last digit",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else {
-                            Text(
-                                key,
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

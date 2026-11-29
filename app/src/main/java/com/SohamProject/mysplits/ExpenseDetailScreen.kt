@@ -80,6 +80,7 @@ fun ExpenseDetailScreen(
     members: List<Member>,
     selfPersonId: String?,
     personIdOf: (Member) -> String,
+    currency: String,
     onDismiss: () -> Unit
 ) {
     var comment by remember { mutableStateOf("") }
@@ -101,9 +102,9 @@ fun ExpenseDetailScreen(
     val payerText = when {
         payerMembers.isEmpty() -> "No payer recorded"
         payerMembers.size == 1 ->
-            "${sentenceLabel(payerMembers.first())} paid ${formatDetailMoney(expense.totalAmount)}"
+            "${sentenceLabel(payerMembers.first())} paid ${formatDetailMoney(expense.totalAmount, currency)}"
         else ->
-            "${payerMembers.joinToString(", ") { sentenceLabel(it) }} paid ${formatDetailMoney(expense.totalAmount)}"
+            "${payerMembers.joinToString(", ") { sentenceLabel(it) }} paid ${formatDetailMoney(expense.totalAmount, currency)}"
     }
     val creator = when {
         payerMembers.any { isSelf(it) } -> "you"
@@ -255,7 +256,7 @@ fun ExpenseDetailScreen(
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                formatDetailMoney(expense.totalAmount),
+                                formatDetailMoney(expense.totalAmount, currency),
                                 style = MaterialTheme.typography.headlineSmall.copy(
                                     fontSize = 28.sp,
                                     fontWeight = FontWeight.Bold
@@ -343,7 +344,7 @@ fun ExpenseDetailScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                "$label owes ${formatDetailMoney(share.amountOwed)}",
+                                                "$label owes ${formatDetailMoney(share.amountOwed, currency)}",
                                                 style = MaterialTheme.typography.bodyMedium.copy(
                                                     fontSize = 14.sp
                                                 ),
@@ -371,5 +372,5 @@ fun ExpenseDetailScreen(
     }
 }
 
-private fun formatDetailMoney(value: Double): String =
-    "₹${String.format(Locale.US, "%.2f", value)}"
+private fun formatDetailMoney(value: Double, currency: String): String =
+    "${currency}${String.format(Locale.US, "%.2f", value)}"

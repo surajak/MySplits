@@ -228,6 +228,7 @@ fun GroupDetailsScreen(
     val allPayers by viewModel.getPayers(group.id).collectAsState(initial = emptyList())
     val allShares by viewModel.getGroupShares(group.id).collectAsState(initial = emptyList())
     val selfPersonIds by viewModel.selfPersonIds.collectAsState()
+    val currency by viewModel.currency.collectAsState()
     val accountName by viewModel.userName.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -456,7 +457,7 @@ fun GroupDetailsScreen(
                             val payerNames = payersForExpense.mapNotNull { payer ->
                                 members.find { it.id == payer.memberId }?.let { member ->
                                     if (viewModel.personIdOf(member) == selfPersonIds[currentGroup.id]) {
-                                        "YOU"
+                                        "You"
                                     } else {
                                         member.name
                                     }
@@ -497,6 +498,7 @@ fun GroupDetailsScreen(
                                     payerNames = payerNames,
                                     amount = formatMoney(expense.totalAmount),
                                     date = expense.date,
+                                    currency = currency,
                                     onClick = { expenseToView = expense }
                                 )
                             }
@@ -590,6 +592,7 @@ fun GroupDetailsScreen(
                 viewModel.personIdOf(it) == selfPersonIds[currentGroup.id]
             }?.id
             AddExpenseDialog(
+                viewModel = viewModel,
                 members = members,
                 selfMemberId = selfMemberId,
                 groupName = currentGroup.name,
@@ -729,6 +732,7 @@ fun GroupDetailsScreen(
                 members = members,
                 selfPersonId = selfPersonIds[currentGroup.id],
                 personIdOf = { member -> viewModel.personIdOf(member) },
+                currency = currency,
                 onDismiss = { expenseToView = null }
             )
         }
@@ -805,6 +809,7 @@ private fun ExpenseCard(
     payerNames: List<String>,
     amount: String,
     date: Long,
+    currency: String,
     onClick: () -> Unit
 ) {
     val detectedCategory = SpendingCategory.detectCategory(description)
@@ -862,7 +867,7 @@ private fun ExpenseCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    "$$amount",
+                    "${currency}${amount}",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MintDark

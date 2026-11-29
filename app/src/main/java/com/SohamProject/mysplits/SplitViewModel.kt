@@ -45,6 +45,11 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
     )
     val userName: StateFlow<String> = _userName
 
+    private val _currency = MutableStateFlow(
+        prefs.getString(KEY_CURRENCY, defaultCurrencySymbol()).orEmpty()
+    )
+    val currency: StateFlow<String> = _currency
+
     private val _selfPersonIds = MutableStateFlow(loadSelfPersonIds())
     val selfPersonIds: StateFlow<Map<Int, String>> = _selfPersonIds
 
@@ -73,6 +78,32 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
             normalizeDuplicateNames()
         }
     }
+
+    fun setCurrency(symbol: String) {
+        prefs.edit().putString(KEY_CURRENCY, symbol).apply()
+        _currency.value = symbol
+    }
+
+    fun defaultCurrencySymbol(): String {
+        val country = Locale.getDefault().country
+        return when (country) {
+            "IN" -> "₹"
+            else -> "$"
+        }
+    }
+
+    val currencyOptions = listOf(
+        CurrencyOption("₹", "Indian Rupee", "IN"),
+        CurrencyOption("$", "US Dollar", "US"),
+        CurrencyOption("€", "Euro", "EU"),
+        CurrencyOption("£", "British Pound", "GB"),
+        CurrencyOption("¥", "Japanese Yen", "JP"),
+        CurrencyOption("A$", "Australian Dollar", "AU"),
+        CurrencyOption("C$", "Canadian Dollar", "CA"),
+        CurrencyOption("S$", "Singapore Dollar", "SG"),
+        CurrencyOption("R$", "Brazilian Real", "BR"),
+        CurrencyOption("R", "South African Rand", "ZA")
+    )
 
     fun personIdOf(member: Member): String {
         return member.personId.takeIf { it.isNotBlank() }
@@ -808,7 +839,10 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         const val TAG = "SplitViewModel"
         const val PREFS_NAME = "mysplits_prefs"
         const val KEY_USER_NAME = "user_name"
+        const val KEY_CURRENCY = "currency"
         const val KEY_SELF_MEMBERS = "self_members"
         const val KEY_SELF_PERSON_IDS = "self_person_ids"
     }
+
+    data class CurrencyOption(val symbol: String, val name: String, val country: String)
 }

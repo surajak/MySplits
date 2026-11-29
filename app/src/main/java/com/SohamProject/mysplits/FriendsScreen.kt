@@ -52,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import com.SohamProject.mysplits.ui.theme.Mint
 import com.SohamProject.mysplits.ui.theme.MintDark
@@ -101,7 +102,7 @@ fun FriendsScreen(
         val selfItem = FriendItem(
             id = Int.MIN_VALUE,
             personId = "",
-            label = "YOU",
+            label = "You",
             groupName = selfGroups.ifBlank {
                 userName.ifBlank { "Add your name in Account" }
             },
@@ -383,7 +384,9 @@ private fun FriendCard(friend: FriendItem, onClick: () -> Unit) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     friend.label,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontStyle = if (friend.isSelf) FontStyle.Italic else FontStyle.Normal
+                    ),
                     color = if (friend.isSelf) MintDark
                     else MaterialTheme.colorScheme.onSurface
                 )
