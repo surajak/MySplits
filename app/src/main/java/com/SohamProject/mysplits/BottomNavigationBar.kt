@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -38,7 +39,7 @@ import com.SohamProject.mysplits.ui.theme.MintSoft
 enum class BottomTab { FRIENDS, GROUPS, ACTIVITY, ACCOUNT }
 
 val BottomTab.isImplemented: Boolean
-    get() = this != BottomTab.ACTIVITY
+    get() = true
 
 @Composable
 fun MySplitsBottomBar(
@@ -48,7 +49,9 @@ fun MySplitsBottomBar(
     val inactive = Color(0xFF5C6670)
 
     Surface(color = Color.White, shadowElevation = 0.dp) {
-        Column {
+        Column(
+            modifier = Modifier.navigationBarsPadding()
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

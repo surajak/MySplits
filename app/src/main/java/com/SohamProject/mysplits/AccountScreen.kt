@@ -1,6 +1,7 @@
 package com.SohamProject.mysplits
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,16 +15,24 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Update
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -158,14 +167,6 @@ fun AccountScreen(
                 shape = RoundedCornerShape(12.dp)
             )
 
-            Text(
-                "This name stays on this device. Change it whenever you like.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(Modifier.height(4.dp))
-
             Button(
                 onClick = saveName,
                 enabled = draftName.isNotBlank(),
@@ -177,6 +178,116 @@ fun AccountScreen(
             ) {
                 Text("Save name", style = MaterialTheme.typography.labelLarge)
             }
+
+            Spacer(Modifier.height(8.dp))
+
+            SettingsSection {
+                SettingsRow(
+                    icon = Icons.Default.Settings,
+                    label = "Theme",
+                    subtitle = "System default",
+                    trailing = {
+                        Text("Coming soon", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    },
+                    onClick = { scope.launch { snackbarHostState.showSnackbar("Theme coming soon") } }
+                )
+                SettingsRow(
+                    icon = Icons.Default.Update,
+                    label = "Check for app update",
+                    subtitle = "Version 1.3",
+                    trailing = {
+                        Text("Coming soon", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    },
+                    onClick = { scope.launch { snackbarHostState.showSnackbar("App update check coming soon") } }
+                )
+                SettingsRow(
+                    icon = Icons.Default.Info,
+                    label = "Credits",
+                    subtitle = "Open source libraries",
+                    trailing = {
+                        Text("Coming soon", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    },
+                    onClick = { scope.launch { snackbarHostState.showSnackbar("Credits coming soon") } }
+                )
+                SettingsRow(
+                    icon = Icons.Default.AttachMoney,
+                    label = "Default currency",
+                    subtitle = "₹ INR",
+                    trailing = {
+                        Text("Coming soon", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    },
+                    onClick = { scope.launch { snackbarHostState.showSnackbar("Default currency coming soon") } }
+                )
+            }
+
+            Text(
+                "MySplits · v1.3",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
+        }
+    }
+}
+
+@Composable
+fun SettingsSection(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        content()
+    }
+}
+
+@Composable
+fun SettingsRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    subtitle: String,
+    trailing: @Composable () -> Unit,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp, horizontal = 16.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MintSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Mint,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            trailing()
         }
     }
 }

@@ -4,6 +4,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,6 +80,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -236,6 +240,10 @@ fun GroupDetailsScreen(
     var expenseToDelete by remember { mutableStateOf<Expense?>(null) }
     var expenseToView by remember { mutableStateOf<Expense?>(null) }
 
+    val listState = rememberLazyListState()
+    var fabVisible by remember { mutableStateOf(true) }
+    var lastFirstVisibleItemIndex by remember { mutableIntStateOf(0) }
+
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -255,6 +263,18 @@ fun GroupDetailsScreen(
             snackbarHostState.showSnackbar(it)
             viewModel.clearSyncMessage()
         }
+    }
+
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .collect { index ->
+                if (index > lastFirstVisibleItemIndex) {
+                    fabVisible = false
+                } else if (index < lastFirstVisibleItemIndex) {
+                    fabVisible = true
+                }
+                lastFirstVisibleItemIndex = index
+            }
     }
 
     val joinCode = currentGroup.joinCode.orEmpty()
@@ -359,29 +379,35 @@ fun GroupDetailsScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { showAddExpenseDialog = true },
-                modifier = Modifier.padding(end = 16.dp, bottom = 16.dp),
-                shape = CircleShape,
-                containerColor = Color(0xFF1CC29F),
-                contentColor = Color.White,
-                elevation = FloatingActionButtonDefaults.elevation(
-                    defaultElevation = 6.dp,
-                    pressedElevation = 8.dp
-                )
+            AnimatedVisibility(
+                visible = fabVisible && selectedTab == 0,
+                enter = fadeIn(),
+                exit = fadeOut()
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Receipt,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = "Add expense",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.15.sp
-                )
+                ExtendedFloatingActionButton(
+                    onClick = { showAddExpenseDialog = true },
+                    modifier = Modifier.padding(end = 16.dp, bottom = 16.dp),
+                    shape = CircleShape,
+                    containerColor = Color(0xFF1CC29F),
+                    contentColor = Color.White,
+                    elevation = FloatingActionButtonDefaults.elevation(
+                        defaultElevation = 6.dp,
+                        pressedElevation = 8.dp
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Receipt,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Add expense",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.15.sp
+                    )
+                }
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -421,6 +447,7 @@ fun GroupDetailsScreen(
                     }
                 } else {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {

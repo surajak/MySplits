@@ -92,6 +92,15 @@ interface SplitDao {
     @Query("SELECT * FROM expense_payers WHERE expenseId IN (SELECT id FROM expenses WHERE groupId = :groupId)")
     fun getPayersForGroupFlow(groupId: Int): Flow<List<ExpensePayer>>
 
+    @Query("SELECT * FROM expense_payers WHERE expenseId IN (SELECT id FROM expenses)")
+    fun getAllPayersFlow(): Flow<List<ExpensePayer>>
+
+    @Query("SELECT * FROM expenses ORDER BY date DESC")
+    fun getAllExpensesFlow(): Flow<List<Expense>>
+
+    @Query("SELECT * FROM expense_shares WHERE expenseId IN (SELECT id FROM expenses)")
+    fun getAllSharesFlow(): Flow<List<ExpenseShare>>
+
     @Query("DELETE FROM expenses WHERE id = :expenseId")
     suspend fun deleteExpense(expenseId: Int)
 

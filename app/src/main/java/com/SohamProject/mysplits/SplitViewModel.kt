@@ -316,6 +316,12 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
     fun getExpensesWithPayers(groupId: Int): Flow<List<ExpenseWithPayers>> =
         dao.getExpensesWithPayersForGroup(groupId)
 
+    fun getAllExpenses(): Flow<List<Expense>> = dao.getAllExpensesFlow()
+
+    fun getAllPayers(): Flow<List<ExpensePayer>> = dao.getAllPayersFlow()
+
+    fun getAllShares(): Flow<List<ExpenseShare>> = dao.getAllSharesFlow()
+
     fun getGroupBalances(groupId: Int): Flow<Map<String, Double>> = flow {
         val shares = dao.getAllGroupShares(groupId)
         val membersList = dao.getMembersForGroup(groupId).first()

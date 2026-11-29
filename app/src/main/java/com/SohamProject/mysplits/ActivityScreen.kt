@@ -1,0 +1,284 @@
+package com.SohamProject.mysplits
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.SentimentSatisfied
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.SohamProject.mysplits.ui.theme.Mint
+import com.SohamProject.mysplits.ui.theme.MintSoft
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ActivityScreen(
+    viewModel: SplitViewModel,
+    activeTab: BottomTab = BottomTab.ACTIVITY,
+    onTabSelected: (BottomTab) -> Unit = {}
+) {
+    val allGroups by viewModel.allGroups.collectAsState(initial = emptyList())
+    val allMembers by viewModel.allMembers.collectAsState(initial = emptyList())
+    val allExpenses by viewModel.getAllExpenses().collectAsState(initial = emptyList())
+    val allPayers by viewModel.getAllPayers().collectAsState(initial = emptyList())
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    val groupMap = allGroups.associateBy { it.id }
+    val memberMap = allMembers.associateBy { it.id }
+
+    fun memberName(memberId: Int): String {
+        val member = memberMap[memberId]
+        return member?.name ?: "Unknown"
+    }
+
+    fun groupName(groupId: Int): String {
+        val group = groupMap[groupId]
+        return group?.name ?: "Unknown group"
+    }
+
+    fun expenseEventText(expense: Expense): String {
+        val payersForExpense = allPayers.filter { it.expenseId == expense.id }
+        val payerNames = payersForExpense.mapNotNull { payer ->
+            memberName(payer.memberId)
+        }.distinct()
+        val payerText = when {
+            payerNames.isEmpty() -> "Someone"
+            payerNames.size == 1 -> payerNames.first()
+            else -> payerNames.joinToString(", ")
+        }
+        return "$payerText spent on ${expense.description}"
+    }
+
+    if (allExpenses.isEmpty()) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("Activity", style = MaterialTheme.typography.titleLarge) },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                )
+            },
+            bottomBar = {
+                MySplitsBottomBar(
+                    activeTab = activeTab,
+                    onTabSelected = { tab ->
+                        if (tab.isImplemented) {
+                            onTabSelected(tab)
+                        } else {
+                            scope.launch {
+                                snackbarHostState.showSnackbar("${tab.name.lowercase()} coming soon")
+                            }
+                        }
+                    }
+                )
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .navigationBarsPadding()
+                    .padding(16.dp)
+            ) {
+                ElevatedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.elevatedCardColors(
+                        containerColor = MintSoft
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SentimentSatisfied,
+                            contentDescription = null,
+                            tint = Mint,
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Text(
+                            "No activity yet",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "Expenses you add will appear here, latest first.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("Activity", style = MaterialTheme.typography.titleLarge) },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                )
+            },
+            bottomBar = {
+                MySplitsBottomBar(
+                    activeTab = activeTab,
+                    onTabSelected = { tab ->
+                        if (tab.isImplemented) {
+                            onTabSelected(tab)
+                        } else {
+                            scope.launch {
+                                snackbarHostState.showSnackbar("${tab.name.lowercase()} coming soon")
+                            }
+                        }
+                    }
+                )
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .navigationBarsPadding()
+                    .padding(16.dp)
+            ) {
+                Text(
+                    "Recent activity",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(
+                        items = allExpenses,
+                        key = { it.id }
+                    ) { expense ->
+                        val dateText = relativeDate(expense.date)
+                        ElevatedCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Expense details coming soon")
+                                    }
+                                },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.elevatedCardColors(
+                                containerColor = MaterialTheme.colorScheme.surface
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = expenseEventText(expense),
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Text(
+                                        text = dateText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = "in ${groupName(expense.groupId)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun relativeDate(timestamp: Long): String {
+    val eventDate = java.util.Date(timestamp)
+    val now = java.util.Date()
+    val cal = java.util.Calendar.getInstance()
+    cal.time = now
+
+    val eventCal = java.util.Calendar.getInstance()
+    eventCal.time = eventDate
+
+    val today = cal.get(java.util.Calendar.DAY_OF_YEAR)
+    val todayYear = cal.get(java.util.Calendar.YEAR)
+    val eventDay = eventCal.get(java.util.Calendar.DAY_OF_YEAR)
+    val eventYear = eventCal.get(java.util.Calendar.YEAR)
+
+    return when {
+        eventYear == todayYear && eventDay == today -> {
+            val hm = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
+            "Today ${hm.format(eventDate)}"
+        }
+        eventYear == todayYear && eventDay == today - 1 -> {
+            val hm = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
+            "Yesterday ${hm.format(eventDate)}"
+        }
+        eventYear == todayYear -> {
+            val md = java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault())
+            md.format(eventDate)
+        }
+        else -> {
+            val ymd = java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault())
+            "Last year ${ymd.format(eventDate)}"
+        }
+    }
+}

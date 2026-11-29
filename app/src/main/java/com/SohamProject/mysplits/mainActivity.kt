@@ -64,6 +64,13 @@ private fun MySplitsApp(viewModel: SplitViewModel) {
                     onTabSelected = handleTabSelected
                 )
             }
+            selectedTab == BottomTab.ACTIVITY -> {
+                ActivityScreen(
+                    viewModel = viewModel,
+                    activeTab = selectedTab,
+                    onTabSelected = handleTabSelected
+                )
+            }
             selectedGroup != null -> {
                 GroupDetailsScreen(
                     group = selectedGroup!!,
