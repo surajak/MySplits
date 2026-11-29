@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.SohamProject.mysplits.ui.theme.Mint
 import com.SohamProject.mysplits.ui.theme.MintSoft
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,6 +64,8 @@ fun ActivityScreen(
     val allExpenses by viewModel.getAllExpenses().collectAsState(initial = emptyList())
     val allPayers by viewModel.getAllPayers().collectAsState(initial = emptyList())
 
+    val themeMode by viewModel.themeMode.collectAsState()
+    val currency by viewModel.currency.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -97,7 +100,7 @@ fun ActivityScreen(
         }
         return buildAnnotatedString {
             append(payerText)
-            append(" spent on ${expense.description}")
+            append(" spent ${currency}${String.format(Locale.US, "%.2f", expense.totalAmount)} on ${expense.description}")
             // Italicize "You" occurrences
             val youIndices = mutableListOf<Int>()
             var searchFrom = 0

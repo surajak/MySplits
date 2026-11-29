@@ -298,7 +298,7 @@ fun AddExpenseDialog(
     val otherMembers = orderedMembers.filterNot { it.id == selfMemberId }
     val allOthersSelected = otherMembers.isNotEmpty() &&
         otherMembers.all { involvedIds.contains(it.id) }
-    val peopleScope = if (groupName.isBlank()) "everyone" else groupName.take(20)
+    val peopleScope = if (groupName.isBlank()) "everyone" else viewModel.formatGroupName(groupName).take(20)
     val peopleLabel = if (allOthersSelected) {
         "All of $peopleScope"
     } else {
@@ -745,7 +745,7 @@ fun AddExpenseDialog(
 
                     Spacer(Modifier.height(20.dp))
                     MetadataToolbar(
-                        groupLabel = if (groupName.isBlank()) "Group" else groupName.take(12),
+                        groupLabel = if (groupName.isBlank()) "Group" else viewModel.formatGroupName(groupName).take(12),
                         closeDropdowns = ::closeSplitDropdowns,
                         onHint = {
                             hint = it

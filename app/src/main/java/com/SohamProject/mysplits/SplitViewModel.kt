@@ -50,6 +50,16 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
     )
     val currency: StateFlow<String> = _currency
 
+    private val _themeMode = MutableStateFlow(
+        prefs.getString(KEY_THEME_MODE, "system").orEmpty()
+    )
+    val themeMode: StateFlow<String> = _themeMode
+
+    fun setThemeMode(mode: String) {
+        prefs.edit().putString(KEY_THEME_MODE, mode).apply()
+        _themeMode.value = mode
+    }
+
     private val _selfPersonIds = MutableStateFlow(loadSelfPersonIds())
     val selfPersonIds: StateFlow<Map<Int, String>> = _selfPersonIds
 
@@ -840,9 +850,27 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         const val PREFS_NAME = "mysplits_prefs"
         const val KEY_USER_NAME = "user_name"
         const val KEY_CURRENCY = "currency"
+        const val KEY_THEME_MODE = "theme_mode"
         const val KEY_SELF_MEMBERS = "self_members"
         const val KEY_SELF_PERSON_IDS = "self_person_ids"
     }
 
     data class CurrencyOption(val symbol: String, val name: String, val country: String)
+    data class ThemeOption(val label: String, val icon: String, val mode: String)
+
+    val themeOptions = listOf(
+        ThemeOption("Light", "☀", "light"),
+        ThemeOption("Dark", "☾", "dark"),
+        ThemeOption("System", "◐", "system")
+    )
+
+    fun formatGroupName(name: String): String {
+        // Don't change if already all caps (user intentionally wrote it that way)
+        if (name == name.uppercase(Locale.US) && name.any { it.isLetter() }) return name
+        return name
+            .split(" ")
+            .joinToString(" ") { word ->
+                if (word.isEmpty()) word else word.first().uppercase() + word.drop(1).lowercase(Locale.US)
+            }
+    }
 }

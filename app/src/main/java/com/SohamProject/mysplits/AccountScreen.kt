@@ -17,7 +17,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material3.Button
@@ -63,6 +65,9 @@ fun AccountScreen(
 ) {
     val savedName by viewModel.userName.collectAsState()
     var draftName by remember(savedName) { mutableStateOf(savedName) }
+    var showNameEdit by remember { mutableStateOf(false) }
+    var showThemePicker by remember { mutableStateOf(false) }
+    var showCurrencyPicker by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -76,16 +81,21 @@ fun AccountScreen(
         }
     }
 
+    val themeMode by viewModel.themeMode.collectAsState()
+    val currency by viewModel.currency.collectAsState()
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Account", style = MaterialTheme.typography.titleLarge) },
                 actions = {
-                    TextButton(
-                        onClick = saveName,
-                        enabled = draftName.isNotBlank()
-                    ) {
-                        Text("Save")
+                    if (showNameEdit) {
+                        TextButton(
+                            onClick = saveName,
+                            enabled = draftName.isNotBlank()
+                        ) {
+                            Text("Save")
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -126,7 +136,9 @@ fun AccountScreen(
                 )
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier
+                        .padding(16.dp)
+                        .clickable(onClick = { showNameEdit = !showNameEdit }),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
@@ -147,7 +159,9 @@ fun AccountScreen(
                     Column {
                         Text(
                             savedName.ifBlank { "Your name" },
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontStyle = if (showNameEdit) FontStyle.Normal else FontStyle.Normal
+                            )
                         )
                         Row(
                             modifier = Modifier.padding(top = 2.dp),
@@ -173,42 +187,137 @@ fun AccountScreen(
                             )
                         }
                     }
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = "Edit name",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
 
-            OutlinedTextField(
-                value = draftName,
-                onValueChange = { draftName = it },
-                label = { Text("Name") },
-                placeholder = { Text("Enter your name") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
-            )
+            if (showNameEdit) {
+                OutlinedTextField(
+                    value = draftName,
+                    onValueChange = { draftName = it },
+                    label = { Text("Name") },
+                    placeholder = { Text("Enter your name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
 
-            Button(
-                onClick = saveName,
-                enabled = draftName.isNotBlank(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Mint)
-            ) {
-                Text("Save name", style = MaterialTheme.typography.labelLarge)
+                Button(
+                    onClick = saveName,
+                    enabled = draftName.isNotBlank(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Mint)
+                ) {
+                    Text("Save name", style = MaterialTheme.typography.labelLarge)
+                }
+
+                Spacer(Modifier.height(8.dp))
             }
-
-            Spacer(Modifier.height(8.dp))
 
             SettingsSection {
                 SettingsRow(
                     icon = Icons.Default.Settings,
                     label = "Theme",
-                    subtitle = "System default",
+                    subtitle = themeMode.replaceFirstChar { it.uppercase() },
                     trailing = {
-                        Text("Coming soon", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (showThemePicker) {
+                                viewModel.themeOptions.forEach { option ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(
+                                                if (option.mode == themeMode) MaterialTheme.colorScheme.primaryContainer
+                                                else MaterialTheme.colorScheme.surfaceVariant
+                                            )
+                                            .clickable {
+                                                showThemePicker = false
+                                                viewModel.setThemeMode(option.mode)
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = option.icon,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = if (option.mode == themeMode)
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            } else {
+                                Icon(
+                                    Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Expand theme",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                     },
-                    onClick = { scope.launch { snackbarHostState.showSnackbar("Theme coming soon") } }
+                    onClick = {
+                        showThemePicker = !showThemePicker
+                    }
+                )
+                SettingsRow(
+                    icon = Icons.Default.AttachMoney,
+                    label = "Default currency",
+                    subtitle = currency,
+                    trailing = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (showCurrencyPicker) {
+                                viewModel.currencyOptions.forEach { option ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(
+                                                if (option.symbol == currency) MaterialTheme.colorScheme.primaryContainer
+                                                else MaterialTheme.colorScheme.surfaceVariant
+                                            )
+                                            .clickable {
+                                                showCurrencyPicker = false
+                                                viewModel.setCurrency(option.symbol)
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = option.symbol,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = if (option.symbol == currency)
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            } else {
+                                Icon(
+                                    Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Expand currency",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    },
+                    onClick = {
+                        showCurrencyPicker = !showCurrencyPicker
+                    }
                 )
                 SettingsRow(
                     icon = Icons.Default.Update,
@@ -217,7 +326,11 @@ fun AccountScreen(
                     trailing = {
                         Text("Coming soon", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     },
-                    onClick = { scope.launch { snackbarHostState.showSnackbar("App update check coming soon") } }
+                    onClick = {
+                        showThemePicker = false
+                        showCurrencyPicker = false
+                        scope.launch { snackbarHostState.showSnackbar("App update check coming soon") }
+                    }
                 )
                 SettingsRow(
                     icon = Icons.Default.Info,
@@ -226,16 +339,11 @@ fun AccountScreen(
                     trailing = {
                         Text("Coming soon", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     },
-                    onClick = { scope.launch { snackbarHostState.showSnackbar("Credits coming soon") } }
-                )
-                SettingsRow(
-                    icon = Icons.Default.AttachMoney,
-                    label = "Default currency",
-                    subtitle = "₹ INR",
-                    trailing = {
-                        Text("Coming soon", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    },
-                    onClick = { scope.launch { snackbarHostState.showSnackbar("Default currency coming soon") } }
+                    onClick = {
+                        showThemePicker = false
+                        showCurrencyPicker = false
+                        scope.launch { snackbarHostState.showSnackbar("Credits coming soon") }
+                    }
                 )
             }
 
@@ -265,7 +373,8 @@ fun SettingsRow(
     label: String,
     subtitle: String,
     trailing: @Composable () -> Unit,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onClose: () -> Unit = {}
 ) {
     Box(
         modifier = Modifier

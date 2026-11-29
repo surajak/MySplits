@@ -343,7 +343,7 @@ fun GroupDetailsScreen(
                     }
                 }
                 Text(
-                    currentGroup.name,
+                    viewModel.formatGroupName(currentGroup.name),
                     style = MaterialTheme.typography.titleLarge,
                     color = Color.White,
                     modifier = Modifier.padding(start = 20.dp, top = 62.dp)

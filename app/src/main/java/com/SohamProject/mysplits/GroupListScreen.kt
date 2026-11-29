@@ -242,7 +242,7 @@ fun GroupListScreen(
                                 }
                             }
                         ) {
-                            GroupCard(group = group, onClick = { onGroupClick(group) })
+                            GroupCard(group = group, viewModel = viewModel, onClick = { onGroupClick(group) })
                         }
                     }
                     item {
@@ -444,7 +444,7 @@ private fun DashboardSummary(onFilter: () -> Unit) {
 }
 
 @Composable
-private fun GroupCard(group: Group, onClick: () -> Unit) {
+private fun GroupCard(group: Group, viewModel: SplitViewModel, onClick: () -> Unit) {
     val isOnline = group.isOnline
     val container = if (isOnline) {
         MaterialTheme.colorScheme.primaryContainer
@@ -478,14 +478,14 @@ private fun GroupCard(group: Group, onClick: () -> Unit) {
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    group.name.take(1).uppercase(),
+                    viewModel.formatGroupName(group.name).take(1).uppercase(),
                     style = MaterialTheme.typography.titleLarge,
                     color = contentColor
                 )
             }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(group.name, style = MaterialTheme.typography.titleMedium)
+                Text(viewModel.formatGroupName(group.name), style = MaterialTheme.typography.titleMedium)
                 Text(
                     text = if (isOnline) {
                         "Synced · code ${group.joinCode ?: "pending"}"

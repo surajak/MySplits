@@ -266,7 +266,7 @@ fun FriendsScreen(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(group.name, modifier = Modifier.weight(1f))
+                            Text(viewModel.formatGroupName(group.name), modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -286,7 +286,7 @@ fun FriendsScreen(
                     viewModel.addMember(group.id, name, weight)
                     showAddMember = false
                     scope.launch {
-                        snackbarHostState.showSnackbar("Member added to ${group.name}")
+                        snackbarHostState.showSnackbar("Member added to ${viewModel.formatGroupName(group.name)}")
                     }
                 }
             )
