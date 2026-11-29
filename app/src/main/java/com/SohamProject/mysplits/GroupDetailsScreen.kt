@@ -780,6 +780,7 @@ private fun ExpenseCard(
     date: Long,
     onClick: () -> Unit
 ) {
+    val detectedCategory = SpendingCategory.detectCategory(description)
     val month = SimpleDateFormat("MMM", Locale.US).format(Date(date))
     val day = SimpleDateFormat("dd", Locale.US).format(Date(date))
 
@@ -807,21 +808,12 @@ private fun ExpenseCard(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Default.Receipt,
-                    contentDescription = null,
-                    tint = MintDark,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            CategoryBadge(
+                category = detectedCategory,
+                modifier = Modifier.size(40.dp),
+                size = 40.dp,
+                cornerRadius = 8.dp
+            )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(description, style = MaterialTheme.typography.titleMedium)

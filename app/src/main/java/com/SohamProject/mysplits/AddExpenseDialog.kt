@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocalTaxi
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.Checkbox
+
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,8 +60,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.util.Locale
-
-private val CategoryPink = Color(0xFFF06292)
 
 private enum class SplitMode { SHARES, PERCENTAGE, AMOUNT }
 
@@ -424,26 +423,14 @@ fun AddExpenseDialog(
                     }
 
                     Spacer(Modifier.height(20.dp))
+                    val detectedCategory = SpendingCategory.detectCategory(description)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(CategoryPink.copy(alpha = 0.16f))
-                                .border(1.dp, CategoryPink, RoundedCornerShape(12.dp))
-                                .clickable {
-                                    hideKeypadAndKeyboard()
-                                    hint = "Category detection coming soon"
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.LocalTaxi,
-                                contentDescription = "Category",
-                                tint = CategoryPink,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+                        CategoryBadge(
+                            category = detectedCategory,
+                            modifier = Modifier.size(40.dp),
+                            size = 40.dp,
+                            cornerRadius = 8.dp
+                        )
                         Spacer(Modifier.width(12.dp))
                         OutlinedTextField(
                             value = description,
@@ -451,7 +438,7 @@ fun AddExpenseDialog(
                                 description = it
                                 showKeypad = false
                             },
-                            placeholder = { Text("Taxi") },
+                            placeholder = { Text("Enter expense title") },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onFocusChanged { focusState ->
@@ -461,10 +448,10 @@ fun AddExpenseDialog(
                         )
                     }
                     Text(
-                        "Taxi · auto-detected category",
+                        "${detectedCategory.displayName} · auto-detected category",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 60.dp, top = 4.dp)
+                        modifier = Modifier.padding(start = 52.dp, top = 4.dp)
                     )
 
                     Spacer(Modifier.height(20.dp))

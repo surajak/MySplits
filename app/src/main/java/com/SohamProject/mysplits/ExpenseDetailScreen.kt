@@ -27,7 +27,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.Restaurant
+
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -359,22 +359,13 @@ fun ExpenseDetailScreen(
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .offset(x = 16.dp, y = 68.dp)
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .border(1.5.dp, DetailInk, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Default.Restaurant,
-                        contentDescription = "Category",
-                        tint = DetailInk,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
+                val detectedCategory = SpendingCategory.detectCategory(expense.description)
+                CategoryBadge(
+                    category = detectedCategory,
+                    modifier = Modifier.offset(x = 16.dp, y = 68.dp),
+                    size = 40.dp,
+                    cornerRadius = 8.dp
+                )
             }
         }
     }
