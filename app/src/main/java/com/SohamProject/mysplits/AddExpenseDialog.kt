@@ -43,6 +43,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -94,6 +95,7 @@ fun AddExpenseDialog(
     val currency by viewModel.currency.collectAsState()
     val touchedPercentIds = remember { mutableStateListOf<Int>() }
     val touchedAmountIds = remember { mutableStateListOf<Int>() }
+    val touchedPayerIds = remember { mutableStateListOf<Int>() }
 
     fun closeSplitDropdowns() {
         showSplit = false
@@ -322,6 +324,16 @@ fun AddExpenseDialog(
         finalInvolved.values.all { it > 0 } &&
         splitTotalValid
 
+    LaunchedEffect(totalAmountString, selectedPayerIds.size) {
+        if (totalAmountString.isNotEmpty() && selectedPayerIds.size == 1 && touchedPayerIds.isEmpty()) {
+            val total = totalAmountString.toDoubleOrNull() ?: 0.0
+            val id = selectedPayerIds.first()
+            payerAmounts[id] = formatAmount(total)
+        } else if (totalAmountString.isNotEmpty() && selectedPayerIds.size > 1 && touchedPayerIds.isEmpty()) {
+            splitPayersEvenly()
+        }
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -519,7 +531,6 @@ fun AddExpenseDialog(
                                 Checkbox(
                                     checked = isSelected,
                                     onCheckedChange = { checked ->
-                                        closeSplitDropdowns()
                                         if (checked) selectedPayerIds.add(member.id)
                                         else {
                                             selectedPayerIds.remove(member.id)
@@ -539,6 +550,7 @@ fun AddExpenseDialog(
                                     OutlinedTextField(
                                         value = payerAmounts[member.id] ?: "",
                                         onValueChange = { input ->
+                                            touchedPayerIds.add(member.id)
                                             if (isValidNumber(input)) {
                                                 payerAmounts[member.id] = input
                                                 redistributePayers(
@@ -591,7 +603,6 @@ fun AddExpenseDialog(
                                             }
                                         )
                                         .clickable {
-                                            closeSplitDropdowns()
                                             changeSplitMode(mode)
                                         }
                                         .padding(vertical = 8.dp),
@@ -632,7 +643,6 @@ fun AddExpenseDialog(
                                     if (splitMode == SplitMode.SHARES) {
                                         IconButton(
                                             onClick = {
-                                                closeSplitDropdowns()
                                                 adjustShares(member.id, -1)
                                             },
                                             modifier = Modifier.size(32.dp)
@@ -647,7 +657,6 @@ fun AddExpenseDialog(
                                     OutlinedTextField(
                                         value = involvedWeights[member.id] ?: "",
                                         onValueChange = { input ->
-                                            closeSplitDropdowns()
                                             if (splitMode == SplitMode.SHARES) {
                                                 val shares = input.toIntOrNull()
                                                 if (shares != null && shares >= 1) {
@@ -685,7 +694,6 @@ fun AddExpenseDialog(
                                     if (splitMode == SplitMode.SHARES) {
                                         IconButton(
                                             onClick = {
-                                                closeSplitDropdowns()
                                                 adjustShares(member.id, 1)
                                             },
                                             modifier = Modifier.size(32.dp)

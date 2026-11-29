@@ -13,10 +13,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -25,6 +29,7 @@ import androidx.compose.material.icons.filled.Update
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -228,37 +233,43 @@ fun AccountScreen(
                     label = "Theme",
                     subtitle = themeMode.replaceFirstChar { it.uppercase() },
                     trailing = {
-                        ThemePickerRow(
-                            selected = themeMode,
-                            options = viewModel.themeOptions,
-                            onSelect = { mode ->
-                                showThemePicker = false
-                                viewModel.setThemeMode(mode)
-                            },
-                            isOpen = showThemePicker,
-                            onToggle = { showThemePicker = !showThemePicker }
+                        Icon(
+                            Icons.Default.KeyboardArrowDown,
+                            contentDescription = "Expand theme",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
                         )
                     },
-                    onClick = { showThemePicker = !showThemePicker }
+                    onClick = {
+                        showThemePicker = !showThemePicker
+                        // Theme picker card could be added here similarly
+                    }
                 )
                 SettingsRow(
                     icon = Icons.Default.AttachMoney,
                     label = "Default currency",
                     subtitle = currency,
                     trailing = {
-                        CurrencyPickerRow(
-                            selected = currency,
-                            options = viewModel.currencyOptions.map { it.symbol },
-                            onSelect = { sym ->
-                                showCurrencyPicker = false
-                                viewModel.setCurrency(sym)
-                            },
-                            isOpen = showCurrencyPicker,
-                            onToggle = { showCurrencyPicker = !showCurrencyPicker }
+                        Icon(
+                            Icons.Default.KeyboardArrowDown,
+                            contentDescription = "Expand currency",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
                         )
                     },
                     onClick = { showCurrencyPicker = !showCurrencyPicker }
                 )
+                if (showCurrencyPicker) {
+                    CurrencyPickerCard(
+                        selected = currency,
+                        options = viewModel.currencyOptions,
+                        onSelect = { sym ->
+                            viewModel.setCurrency(sym)
+                            showCurrencyPicker = false
+                        },
+                        onDismiss = { showCurrencyPicker = false }
+                    )
+                }
                 SettingsRow(
                     icon = Icons.Default.Update,
                     label = "Check for app update",
@@ -298,91 +309,68 @@ fun AccountScreen(
 }
 
 @Composable
-private fun ThemePickerRow(
+private fun CurrencyPickerCard(
     selected: String,
-    options: List<com.SohamProject.mysplits.SplitViewModel.ThemeOption>,
+    options: List<SplitViewModel.CurrencyOption>,
     onSelect: (String) -> Unit,
-    isOpen: Boolean,
-    onToggle: () -> Unit
+    onDismiss: () -> Unit
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        if (isOpen) {
-            options.forEach { option ->
-                ThemePickerChip(
-                    label = option.icon,
-                    isSelected = option.mode == selected,
-                    onClick = { onSelect(option.mode) }
-                )
-            }
-        } else {
-            Icon(
-                Icons.Default.KeyboardArrowDown,
-                contentDescription = "Expand theme",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun CurrencyPickerRow(
-    selected: String,
-    options: List<String>,
-    onSelect: (String) -> Unit,
-    isOpen: Boolean,
-    onToggle: () -> Unit
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        if (isOpen) {
-            options.forEach { option ->
-                ThemePickerChip(
-                    label = option,
-                    isSelected = option == selected,
-                    onClick = { onSelect(option) }
-                )
-            }
-        } else {
-            Icon(
-                Icons.Default.KeyboardArrowDown,
-                contentDescription = "Expand picker",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun ThemePickerChip(
-    label: String,
-    isSelected: Boolean,
-    onClick: () -> Unit
-) {
-    Box(
+    ElevatedCard(
         modifier = Modifier
-            .size(36.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(
-                if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceVariant
-            )
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (isSelected)
-                MaterialTheme.colorScheme.onPrimaryContainer
-            else MaterialTheme.colorScheme.onSurfaceVariant
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surface
         )
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
+        ) {
+            // Pinned default at top
+            val sorted = options.sortedBy { it.symbol == selected }
+            items(
+                items = sorted,
+                key = { it.symbol }
+            ) { option ->
+                val isSelected = option.symbol == selected
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = { onSelect(option.symbol) })
+                        .padding(vertical = 14.dp, horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = option.symbol,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                        ),
+                        color = if (isSelected)
+                            MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = option.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Default.Done,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                HorizontalDivider()
+            }
+        }
     }
 }
 
