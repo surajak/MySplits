@@ -23,6 +23,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -39,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -50,6 +52,7 @@ import com.SohamProject.mysplits.ui.theme.Mint
 import com.SohamProject.mysplits.ui.theme.MintSoft
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,7 +67,6 @@ fun ActivityScreen(
     val allExpenses by viewModel.getAllExpenses().collectAsState(initial = emptyList())
     val allPayers by viewModel.getAllPayers().collectAsState(initial = emptyList())
 
-    val themeMode by viewModel.themeMode.collectAsState()
     val currency by viewModel.currency.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -88,6 +90,15 @@ fun ActivityScreen(
         return group?.name ?: "Unknown group"
     }
 
+    fun categoryColor(groupId: Int): Color {
+        val colors = listOf(
+            Color(0xFFFF7043), Color(0xFF66BB6A), Color(0xFF42A5F5),
+            Color(0xFF5C6BC0), Color(0xFFFFA726), Color(0xFFEC407A),
+            Color(0xFFAB47BC), Color(0xFF26A69A), Color(0xFF29B6F6), Color(0xFF78909C)
+        )
+        return colors[abs(groupId) % colors.size]
+    }
+
     fun expenseEventText(expense: Expense): AnnotatedString {
         val payersForExpense = allPayers.filter { it.expenseId == expense.id }
         val payerNames = payersForExpense.mapNotNull { payer ->
@@ -101,7 +112,6 @@ fun ActivityScreen(
         return buildAnnotatedString {
             append(payerText)
             append(" spent ${currency}${String.format(Locale.US, "%.2f", expense.totalAmount)} on ${expense.description}")
-            // Italicize "You" occurrences
             val youIndices = mutableListOf<Int>()
             var searchFrom = 0
             while (true) {
@@ -152,9 +162,9 @@ fun ActivityScreen(
             ) {
                 ElevatedCard(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.elevatedCardColors(
-                        containerColor = MintSoft
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer
                     )
                 ) {
                     Column(
@@ -165,7 +175,7 @@ fun ActivityScreen(
                         Icon(
                             imageVector = Icons.Default.SentimentSatisfied,
                             contentDescription = null,
-                            tint = Mint,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(48.dp)
                         )
                         Text(
@@ -175,7 +185,7 @@ fun ActivityScreen(
                         )
                         Text(
                             "Expenses you add will appear here, latest first.",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
@@ -219,7 +229,7 @@ fun ActivityScreen(
             ) {
                 Text(
                     "Recent activity",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(Modifier.height(8.dp))
@@ -227,12 +237,20 @@ fun ActivityScreen(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    item {
+                        Text(
+                            "Today",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+                        )
+                    }
                     items(
                         items = allExpenses,
                         key = { it.id }
                     ) { expense ->
                         val dateText = relativeDate(expense.date)
-                        ElevatedCard(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
@@ -240,42 +258,59 @@ fun ActivityScreen(
                                         snackbarHostState.showSnackbar("Expense details coming soon")
                                     }
                                 },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.elevatedCardColors(
-                                containerColor = MaterialTheme.colorScheme.surface
-                            )
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(categoryColor(expense.groupId)),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = expenseEventText(expense),
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                    Text(
-                                        text = dateText,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                Text(
+                                    text = categoryEmoji(expense.groupId),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = expenseEventText(expense),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                                 Text(
                                     text = "in ${groupName(expense.groupId)}",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            Text(
+                                text = dateText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "${currency}${String.format(Locale.US, "%.2f", expense.totalAmount)}",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }
             }
         }
     }
+}
+
+private fun categoryEmoji(groupId: Int): String {
+    val emojis = listOf("🍽️", "🛒", "🚗", "🏠", "⚡", "🛍️", "🎬", "🏥", "✈️", "🧾")
+    return emojis[abs(groupId) % emojis.size]
 }
 
 private fun relativeDate(timestamp: Long): String {

@@ -130,9 +130,9 @@ fun AccountScreen(
         ) {
             ElevatedCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
             ) {
                 Row(
@@ -160,7 +160,7 @@ fun AccountScreen(
                         Text(
                             savedName.ifBlank { "Your name" },
                             style = MaterialTheme.typography.titleMedium.copy(
-                                fontStyle = if (showNameEdit) FontStyle.Normal else FontStyle.Normal
+                                fontStyle = FontStyle.Normal
                             )
                         )
                         Row(
@@ -228,96 +228,36 @@ fun AccountScreen(
                     label = "Theme",
                     subtitle = themeMode.replaceFirstChar { it.uppercase() },
                     trailing = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            if (showThemePicker) {
-                                viewModel.themeOptions.forEach { option ->
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(
-                                                if (option.mode == themeMode) MaterialTheme.colorScheme.primaryContainer
-                                                else MaterialTheme.colorScheme.surfaceVariant
-                                            )
-                                            .clickable {
-                                                showThemePicker = false
-                                                viewModel.setThemeMode(option.mode)
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = option.icon,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = if (option.mode == themeMode)
-                                                MaterialTheme.colorScheme.onPrimaryContainer
-                                            else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            } else {
-                                Icon(
-                                    Icons.Default.KeyboardArrowDown,
-                                    contentDescription = "Expand theme",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
+                        ThemePickerRow(
+                            selected = themeMode,
+                            options = viewModel.themeOptions,
+                            onSelect = { mode ->
+                                showThemePicker = false
+                                viewModel.setThemeMode(mode)
+                            },
+                            isOpen = showThemePicker,
+                            onToggle = { showThemePicker = !showThemePicker }
+                        )
                     },
-                    onClick = {
-                        showThemePicker = !showThemePicker
-                    }
+                    onClick = { showThemePicker = !showThemePicker }
                 )
                 SettingsRow(
                     icon = Icons.Default.AttachMoney,
                     label = "Default currency",
                     subtitle = currency,
                     trailing = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            if (showCurrencyPicker) {
-                                viewModel.currencyOptions.forEach { option ->
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(
-                                                if (option.symbol == currency) MaterialTheme.colorScheme.primaryContainer
-                                                else MaterialTheme.colorScheme.surfaceVariant
-                                            )
-                                            .clickable {
-                                                showCurrencyPicker = false
-                                                viewModel.setCurrency(option.symbol)
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = option.symbol,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = if (option.symbol == currency)
-                                                MaterialTheme.colorScheme.onPrimaryContainer
-                                            else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            } else {
-                                Icon(
-                                    Icons.Default.KeyboardArrowDown,
-                                    contentDescription = "Expand currency",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
+                        CurrencyPickerRow(
+                            selected = currency,
+                            options = viewModel.currencyOptions.map { it.symbol },
+                            onSelect = { sym ->
+                                showCurrencyPicker = false
+                                viewModel.setCurrency(sym)
+                            },
+                            isOpen = showCurrencyPicker,
+                            onToggle = { showCurrencyPicker = !showCurrencyPicker }
+                        )
                     },
-                    onClick = {
-                        showCurrencyPicker = !showCurrencyPicker
-                    }
+                    onClick = { showCurrencyPicker = !showCurrencyPicker }
                 )
                 SettingsRow(
                     icon = Icons.Default.Update,
@@ -358,6 +298,95 @@ fun AccountScreen(
 }
 
 @Composable
+private fun ThemePickerRow(
+    selected: String,
+    options: List<com.SohamProject.mysplits.SplitViewModel.ThemeOption>,
+    onSelect: (String) -> Unit,
+    isOpen: Boolean,
+    onToggle: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        if (isOpen) {
+            options.forEach { option ->
+                ThemePickerChip(
+                    label = option.icon,
+                    isSelected = option.mode == selected,
+                    onClick = { onSelect(option.mode) }
+                )
+            }
+        } else {
+            Icon(
+                Icons.Default.KeyboardArrowDown,
+                contentDescription = "Expand theme",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CurrencyPickerRow(
+    selected: String,
+    options: List<String>,
+    onSelect: (String) -> Unit,
+    isOpen: Boolean,
+    onToggle: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        if (isOpen) {
+            options.forEach { option ->
+                ThemePickerChip(
+                    label = option,
+                    isSelected = option == selected,
+                    onClick = { onSelect(option) }
+                )
+            }
+        } else {
+            Icon(
+                Icons.Default.KeyboardArrowDown,
+                contentDescription = "Expand picker",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemePickerChip(
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceVariant
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (isSelected)
+                MaterialTheme.colorScheme.onPrimaryContainer
+            else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
 fun SettingsSection(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -373,8 +402,7 @@ fun SettingsRow(
     label: String,
     subtitle: String,
     trailing: @Composable () -> Unit,
-    onClick: () -> Unit,
-    onClose: () -> Unit = {}
+    onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
