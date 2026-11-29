@@ -65,7 +65,7 @@ enum class SpendingCategory(
     ),
     HEALTH(
         "Health",
-        "🏥",
+        "🩺",
         Color(0xFF26A69A),
         listOf("doctor", "hospital", "pharmacy", "medicine", "medical", "health", "dental", "dentist", "therapy", "gym", "fitness", "vitamin", "supplement", "insurance", "clinic")
     ),
