@@ -276,6 +276,8 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         val all = dao.getAllMembersSync()
         if (all.isEmpty()) return@withContext
 
+        val selfPersonIds = _selfPersonIds.value
+
         val rowsByPerson = all.groupBy { personIdOf(it) }
         val baseByPerson = rowsByPerson.mapValues { (_, rows) ->
             rows.first().name.replace(Regex("\\s+\\(\\d+\\)$"), "").trim()
@@ -295,7 +297,12 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
                 nameByPerson[personId] = base
             } else {
                 ordered.forEachIndexed { index, (personId, base) ->
-                    nameByPerson[personId] = "$base (${index + 1})"
+                    // Never suffix self members — they keep their account name
+                    if (selfPersonIds.any { (_, pid) -> pid == personId }) {
+                        nameByPerson[personId] = base
+                    } else {
+                        nameByPerson[personId] = "$base (${index + 1})"
+                    }
                 }
             }
         }

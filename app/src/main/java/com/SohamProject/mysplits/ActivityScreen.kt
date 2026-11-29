@@ -55,6 +55,7 @@ fun ActivityScreen(
 ) {
     val allGroups by viewModel.allGroups.collectAsState(initial = emptyList())
     val allMembers by viewModel.allMembers.collectAsState(initial = emptyList())
+    val selfPersonIds by viewModel.selfPersonIds.collectAsState()
     val allExpenses by viewModel.getAllExpenses().collectAsState(initial = emptyList())
     val allPayers by viewModel.getAllPayers().collectAsState(initial = emptyList())
 
@@ -69,6 +70,12 @@ fun ActivityScreen(
         return member?.name ?: "Unknown"
     }
 
+    fun isSelfMember(memberId: Int, groupId: Int): Boolean {
+        val member = memberMap[memberId] ?: return false
+        val personId = viewModel.personIdOf(member)
+        return selfPersonIds.any { (gid, pid) -> gid == groupId && pid == personId }
+    }
+
     fun groupName(groupId: Int): String {
         val group = groupMap[groupId]
         return group?.name ?: "Unknown group"
@@ -77,7 +84,7 @@ fun ActivityScreen(
     fun expenseEventText(expense: Expense): String {
         val payersForExpense = allPayers.filter { it.expenseId == expense.id }
         val payerNames = payersForExpense.mapNotNull { payer ->
-            memberName(payer.memberId)
+            if (isSelfMember(payer.memberId, expense.groupId)) "You" else memberName(payer.memberId)
         }.distinct()
         val payerText = when {
             payerNames.isEmpty() -> "Someone"
