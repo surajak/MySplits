@@ -242,9 +242,19 @@ fun AccountScreen(
                     },
                     onClick = {
                         showThemePicker = !showThemePicker
-                        // Theme picker card could be added here similarly
                     }
                 )
+                if (showThemePicker) {
+                    ThemePickerCard(
+                        selected = themeMode,
+                        options = viewModel.themeOptions,
+                        onSelect = { mode ->
+                            viewModel.setThemeMode(mode)
+                            showThemePicker = false
+                        },
+                        onDismiss = { showThemePicker = false }
+                    )
+                }
                 SettingsRow(
                     icon = Icons.Default.AttachMoney,
                     label = "Default currency",
@@ -357,6 +367,78 @@ private fun CurrencyPickerCard(
                         text = option.name,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Default.Done,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                HorizontalDivider()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemePickerCard(
+    selected: String,
+    options: List<SplitViewModel.ThemeOption>,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ElevatedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        )
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
+        ) {
+            items(
+                items = options,
+                key = { it.mode }
+            ) { option ->
+                val isSelected = option.mode == selected
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = { onSelect(option.mode) })
+                        .padding(vertical = 14.dp, horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceVariant
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = option.icon,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (isSelected)
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = option.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(Modifier.weight(1f))
                     if (isSelected) {

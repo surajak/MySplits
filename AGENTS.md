@@ -25,3 +25,7 @@ Do **not** commit or push to GitHub without explicit user approval.
 - Commit only when explicitly told to commit.
 - Push only when explicitly told to push.
 - Always ask the user before any `git push` operation.
+
+### Delete policy
+ - confirm from user before deleting anything
+ - If something lost, pull it back from Git latest pushed file, try building with this file, if failed ask user before rebuilding complete file.

@@ -10,11 +10,13 @@ permissions:
 
 jobs:
   build:
-    if: !contains(github.event.head_commit.message, '[skip ci]')
+    if: "${{ !contains(github.event.head_commit.message, '[skip ci]') }}"
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK
         uses: actions/setup-java@v4
@@ -44,10 +46,38 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
 
+      - name: Extract version info
+        id: version
+        run: |
+          VERSION_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+          VERSION_CODE=$(grep -oP 'versionCode\s*=\s*\K\d+' app/build.gradle.kts)
+          echo "version_name=$VERSION_NAME" >> $GITHUB_OUTPUT
+          echo "version_code=$VERSION_CODE" >> $GITHUB_OUTPUT
+
+      - name: Generate changelog
+        id: changelog
+        run: |
+          PREVIOUS_TAG=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo "")
+          if [ -z "$PREVIOUS_TAG" ]; then
+            git log --pretty=format:"- %s" -20 > changelog.txt
+          else
+            git log --pretty=format:"- %s" "${PREVIOUS_TAG}..HEAD" > changelog.txt
+          fi
+          {
+            echo 'changelog<<CHANGELOG_EOF'
+            cat changelog.txt
+            echo 'CHANGELOG_EOF'
+          } >> $GITHUB_OUTPUT
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
+          tag_name: v${{ steps.version.outputs.version_name }}
+          name: v${{ steps.version.outputs.version_name }} (build ${{ steps.version.outputs.version_code }})
+          body: |
+            ## What's Changed
+
+            ${{ steps.changelog.outputs.changelog }}
           files: app/build/outputs/apk/release/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
