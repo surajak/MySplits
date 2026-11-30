@@ -686,8 +686,8 @@ fun AddExpenseDialog(
                                             }
                                         },
                                         modifier = Modifier
-                                            .width(if (splitMode == SplitMode.SHARES) 64.dp else 88.dp)
-                                            .height(32.dp)
+                                            .width(70.dp)
+                                            .height(40.dp)
                                             .onFocusChanged { focusState ->
                                                 if (focusState.isFocused) {}
                                             },
