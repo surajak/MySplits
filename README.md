@@ -42,7 +42,7 @@ Changes from any device update the other devices in real time. The join code is 
 
 ## Download
 
-Get the latest debug build from [Releases](https://github.com/surajak/MySplits/releases).
+Get the latest release APK from [Releases](https://github.com/surajak/MySplits/releases).
 
 ## Security
 

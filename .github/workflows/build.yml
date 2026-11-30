@@ -35,6 +35,20 @@ jobs:
           fi
           printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
 
+      - name: Restore release keystore
+        env:
+          RELEASE_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE }}
+        run: |
+          if [ -z "$RELEASE_KEYSTORE" ]; then
+            echo "RELEASE_KEYSTORE secret is missing" >&2
+            exit 1
+          fi
+          if printf '%s' "$RELEASE_KEYSTORE" | base64 -d > app/release.keystore 2>/dev/null && [ -s app/release.keystore ]; then
+            echo "Decoded base64 release keystore"
+          else
+            printf '%s' "$RELEASE_KEYSTORE" > app/release.keystore
+          fi
+
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 

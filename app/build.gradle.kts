@@ -10,6 +10,21 @@ android {
     namespace = "com.SohamProject.mysplits"
     compileSdk = 35
 
+    signingConfigs {
+        create("release") {
+            storeFile = file("release.keystore")
+            storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                ?: providers.gradleProperty("MYAPP_UPLOAD_STORE_PASSWORD").orNull
+                ?: error("Missing RELEASE_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                ?: providers.gradleProperty("MYAPP_UPLOAD_KEY_ALIAS").orNull
+                ?: error("Missing RELEASE_KEY_ALIAS")
+            keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+                ?: providers.gradleProperty("MYAPP_UPLOAD_KEY_PASSWORD").orNull
+                ?: error("Missing RELEASE_KEY_PASSWORD")
+        }
+    }
+
     defaultConfig {
         applicationId = "com.SohamProject.mysplits"
         minSdk = 24
@@ -22,6 +37,7 @@ android {
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
