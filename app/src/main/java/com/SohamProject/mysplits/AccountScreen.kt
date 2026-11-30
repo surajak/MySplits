@@ -299,7 +299,7 @@ fun AccountScreen(
             }
 
             Text(
-                "MySplits · v1.3",
+                "MySplits · v1.10",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
