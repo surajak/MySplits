@@ -22,19 +22,6 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      # Auto-increment versionCode on every push
-      - name: Increment version code
-        run: |
-          CURRENT=$(grep -oP 'versionCode = \K\d+' app/build.gradle.kts)
-          NEW=$((CURRENT + 1))
-          sed -i "s/versionCode = $CURRENT/versionCode = $NEW/" app/build.gradle.kts
-          sed -i "s/versionName = \"[^\"]*\"/versionName = \"1.$NEW\"/" app/build.gradle.kts
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add app/build.gradle.kts
-          git commit -m "[version bump] v$NEW [skip ci]" || echo "No changes to commit"
-          git push
-
       # Pass the secret through the environment. Never inline JSON in a shell command.
       - name: Restore Firebase config
         env:
