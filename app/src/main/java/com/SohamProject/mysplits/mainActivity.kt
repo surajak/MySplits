@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -27,10 +28,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MySplitsTheme {
-                val viewModel: SplitViewModel = viewModel()
-                MySplitsApp(viewModel = viewModel)
-            }
+            val viewModel: SplitViewModel = viewModel()
+            MySplitsApp(viewModel = viewModel)
         }
     }
 }
@@ -41,7 +40,7 @@ private fun MySplitsApp(viewModel: SplitViewModel) {
     val (selectedGroup, setSelectedGroup) = remember { mutableStateOf<Group?>(null) }
     val (selectedTab, setSelectedTab) = remember { mutableStateOf(BottomTab.GROUPS) }
     val (updateAvailable, setUpdateAvailable) = remember { mutableStateOf<AppVersion?>(null) }
-    val (updateChecked, setUpdateChecked) = remember { mutableStateOf(false) }
+    val themeMode by viewModel.themeMode.collectAsState()
 
     val handleTabSelected: (BottomTab) -> Unit = { tab ->
         setSelectedGroup(null)
@@ -58,69 +57,69 @@ private fun MySplitsApp(viewModel: SplitViewModel) {
         currentVersionName = APP_VERSION_NAME,
         onUpdateAvailable = { version ->
             setUpdateAvailable(version)
-            setUpdateChecked(true)
         }
     )
 
     val context = LocalContext.current
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
-    ) {
-        if (updateAvailable != null) {
-            UpdateDialog(
-                version = updateAvailable,
-                onDismiss = { setUpdateAvailable(null) },
-                onUpdate = {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW).apply {
-                            data = Uri.parse(updateAvailable?.apkUrl)
-                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                        }
-                    )
-                },
-                isForce = updateAvailable.isForceUpdate
-            )
-        } else {
-            when {
-                selectedTab == BottomTab.FRIENDS -> {
-                    FriendsScreen(
-                        viewModel = viewModel,
-                        activeTab = selectedTab,
-                        onTabSelected = handleTabSelected
-                    )
-                }
-                selectedTab == BottomTab.ACCOUNT -> {
-                    AccountScreen(
-                        viewModel = viewModel,
-                        activeTab = selectedTab,
-                        onTabSelected = handleTabSelected
-                    )
-                }
-                selectedTab == BottomTab.ACTIVITY -> {
-                    ActivityScreen(
-                        viewModel = viewModel,
-                        activeTab = selectedTab,
-                        onTabSelected = handleTabSelected
-                    )
-                }
-                selectedGroup != null -> {
-                    GroupDetailsScreen(
-                        group = selectedGroup!!,
-                        viewModel = viewModel,
-                        onBack = { setSelectedGroup(null) },
-                        activeTab = selectedTab,
-                        onTabSelected = handleTabSelected
-                    )
-                }
-                else -> {
-                    GroupListScreen(
-                        viewModel = viewModel,
-                        onGroupClick = setSelectedGroup,
-                        activeTab = selectedTab,
-                        onTabSelected = handleTabSelected
-                    )
+    MySplitsTheme(themeMode = themeMode) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            if (updateAvailable != null) {
+                UpdateDialog(
+                    version = updateAvailable,
+                    onDismiss = { setUpdateAvailable(null) },
+                    onUpdate = {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW).apply {
+                                data = Uri.parse(updateAvailable?.apkUrl)
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
+                        )
+                    },
+                    isForce = updateAvailable.isForceUpdate
+                )
+            } else {
+                when {
+                    selectedTab == BottomTab.FRIENDS -> {
+                        FriendsScreen(
+                            viewModel = viewModel,
+                            activeTab = selectedTab,
+                            onTabSelected = handleTabSelected
+                        )
+                    }
+                    selectedTab == BottomTab.ACCOUNT -> {
+                        AccountScreen(
+                            viewModel = viewModel,
+                            activeTab = selectedTab,
+                            onTabSelected = handleTabSelected
+                        )
+                    }
+                    selectedTab == BottomTab.ACTIVITY -> {
+                        ActivityScreen(
+                            viewModel = viewModel,
+                            activeTab = selectedTab,
+                            onTabSelected = handleTabSelected
+                        )
+                    }
+                    selectedGroup != null -> {
+                        GroupDetailsScreen(
+                            group = selectedGroup!!,
+                            viewModel = viewModel,
+                            onBack = { setSelectedGroup(null) },
+                            activeTab = selectedTab,
+                            onTabSelected = handleTabSelected
+                        )
+                    }
+                    else -> {
+                        GroupListScreen(
+                            viewModel = viewModel,
+                            onGroupClick = setSelectedGroup,
+                            activeTab = selectedTab,
+                            onTabSelected = handleTabSelected
+                        )
+                    }
                 }
             }
         }

@@ -79,11 +79,14 @@ private val AppShapes = Shapes(
 
 @Composable
 fun MySplitsTheme(
+    themeMode: String = "system",
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
+        themeMode == "dark" -> DarkColors
+        themeMode == "light" -> LightColors
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -97,7 +100,11 @@ fun MySplitsTheme(
         SideEffect {
             val window = (view.context as Activity).window
             WindowCompat.getInsetsController(window, view)
-                .isAppearanceLightStatusBars = !darkTheme
+                .isAppearanceLightStatusBars = when {
+                    themeMode == "dark" -> false
+                    themeMode == "light" -> true
+                    else -> !darkTheme
+                }
         }
     }
 

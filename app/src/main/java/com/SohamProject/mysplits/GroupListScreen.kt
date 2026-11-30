@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
@@ -27,7 +28,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
@@ -41,7 +41,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -132,9 +131,6 @@ fun GroupListScreen(
                         }
                     ) {
                         Icon(Icons.Default.Search, contentDescription = "Search")
-                    }
-                    IconButton(onClick = { showAddDialog = true }) {
-                        Icon(Icons.Default.PersonAdd, contentDescription = "Add group or friend")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -245,47 +241,16 @@ fun GroupListScreen(
                             GroupCard(group = group, viewModel = viewModel, onClick = { onGroupClick(group) })
                         }
                     }
-                    item {
-                        OutlinedButton(
-                            onClick = { showAddDialog = true },
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Create a new group")
-                        }
-                    }
                 }
             }
         }
 
         if (showAddDialog) {
-            var name by remember { mutableStateOf("") }
-            AlertDialog(
-                onDismissRequest = { showAddDialog = false },
-                title = { Text("New group") },
-                text = {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text("Group name") },
-                        placeholder = { Text("Weekend trip") },
-                        singleLine = true
-                    )
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            if (name.isNotBlank()) {
-                                viewModel.addGroup(name)
-                                showAddDialog = false
-                            }
-                        },
-                        enabled = name.isNotBlank()
-                    ) { Text("Create") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showAddDialog = false }) { Text("Cancel") }
+            NewGroupDialog(
+                onDismiss = { showAddDialog = false },
+                onCreate = { name ->
+                    viewModel.addGroup(name)
+                    showAddDialog = false
                 }
             )
         }
@@ -317,50 +282,23 @@ fun GroupListScreen(
         }
 
         if (showJoinDialog) {
-            AlertDialog(
-                onDismissRequest = { if (!isJoining) showJoinDialog = false },
-                title = { Text("Join a group") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            "Enter the six-character code shared by the group owner.",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        OutlinedTextField(
-                            value = joinCodeInput,
-                            onValueChange = {
-                                joinCodeInput = it.uppercase().filter { char -> char.isLetterOrDigit() }.take(6)
-                            },
-                            label = { Text("Join code") },
-                            placeholder = { Text("A3F9KX") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
-                        )
-                        if (isJoining) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            JoinGroupDialog(
+                code = joinCodeInput,
+                isJoining = isJoining,
+                onCodeChange = { input ->
+                    joinCodeInput = input.uppercase().filter { it.isLetterOrDigit() }.take(6)
+                },
+                onDismiss = { if (!isJoining) showJoinDialog = false },
+                onJoin = {
+                    scope.launch {
+                        isJoining = true
+                        val joined = viewModel.joinGroupByCode(joinCodeInput)
+                        isJoining = false
+                        if (joined != null) {
+                            identityMembers = viewModel.getMembersOnce(joined.id)
+                            showJoinDialog = false
+                            identityGroup = joined
                         }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                isJoining = true
-                                val joined = viewModel.joinGroupByCode(joinCodeInput)
-                                isJoining = false
-                                if (joined != null) {
-                                    identityMembers = viewModel.getMembersOnce(joined.id)
-                                    showJoinDialog = false
-                                    identityGroup = joined
-                                }
-                            }
-                        },
-                        enabled = joinCodeInput.length == 6 && !isJoining
-                    ) { Text("Join") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showJoinDialog = false }, enabled = !isJoining) {
-                        Text("Cancel")
                     }
                 }
             )
@@ -389,6 +327,132 @@ fun GroupListScreen(
             )
         }
     }
+}
+
+@Composable
+private fun NewGroupDialog(
+    onDismiss: () -> Unit,
+    onCreate: (String) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                Icons.Default.Groups,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = {
+            Text("New group", style = MaterialTheme.typography.titleLarge)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Name your group. You can add members after it is created.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Group name") },
+                    placeholder = { Text("Weekend trip") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    singleLine = true
+                )
+            }
+        },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        confirmButton = {
+            Button(
+                onClick = { onCreate(name.trim()) },
+                enabled = name.isNotBlank(),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Create")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+private fun JoinGroupDialog(
+    code: String,
+    isJoining: Boolean,
+    onCodeChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onJoin: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                Icons.Default.GroupAdd,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = {
+            Text("Join a group", style = MaterialTheme.typography.titleLarge)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Enter the six-character code shared by the group owner.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = onCodeChange,
+                    label = { Text("Join code") },
+                    placeholder = { Text("A3F9KX") },
+                    supportingText = {
+                        Text("${code.length}/6 characters", style = MaterialTheme.typography.labelSmall)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
+                )
+                if (isJoining) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+        },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        confirmButton = {
+            Button(
+                onClick = onJoin,
+                enabled = code.length == 6 && !isJoining,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Join")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isJoining,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable

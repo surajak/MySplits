@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,17 +20,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Note
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.LocalTaxi
-import androidx.compose.material.icons.automirrored.filled.Note
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,14 +40,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -55,21 +55,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.util.Date
 import java.util.Locale
 
 private enum class SplitMode { SHARES, PERCENTAGE, AMOUNT }
+
+private val FieldShape = RoundedCornerShape(12.dp)
 
 @Composable
 fun AddExpenseDialog(
@@ -94,6 +99,8 @@ fun AddExpenseDialog(
     var splitMode by remember { mutableStateOf(SplitMode.SHARES) }
     var hint by remember { mutableStateOf("") }
     var showCurrencyPicker by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var selectedDate by remember { mutableStateOf(System.currentTimeMillis()) }
     val currency by viewModel.currency.collectAsState()
     val touchedPercentIds = remember { mutableStateListOf<Int>() }
     val touchedAmountIds = remember { mutableStateListOf<Int>() }
@@ -109,9 +116,6 @@ fun AddExpenseDialog(
         if (self != null) listOf(self) + members.filterNot { it.id == self.id } else members
     }
     val defaultPayerId = selfMemberId ?: orderedMembers.firstOrNull()?.id
-
-    fun memberLabel(member: Member): String =
-        if (member.id == selfMemberId) "You" else member.name
 
     val selectedPayerIds = remember(initialPayers, defaultPayerId) {
         mutableStateListOf<Int>().apply {
@@ -266,16 +270,16 @@ fun AddExpenseDialog(
     }
 
     fun splitPayersEvenly() {
-        val total = totalAmountString.toDoubleOrNull() ?: 0.0
+        val target = totalAmountString.toDoubleOrNull() ?: 0.0
         if (selectedPayerIds.isEmpty()) return
-        val share = total / selectedPayerIds.size
+        val share = target / selectedPayerIds.size
         selectedPayerIds.forEach { id -> payerAmounts[id] = formatAmount(share) }
     }
 
-    fun redistributePayers(lockedId: Int, newValue: Double, total: Double) {
+    fun redistributePayers(lockedId: Int, newValue: Double, targetTotal: Double) {
         val targets = selectedPayerIds.filter { it != lockedId }
         if (targets.isEmpty()) return
-        val split = (total - newValue) / targets.size
+        val split = (targetTotal - newValue) / targets.size
         targets.forEach { id -> payerAmounts[id] = formatAmount(split) }
     }
 
@@ -302,7 +306,11 @@ fun AddExpenseDialog(
     val otherMembers = orderedMembers.filterNot { it.id == selfMemberId }
     val allOthersSelected = otherMembers.isNotEmpty() &&
         otherMembers.all { involvedIds.contains(it.id) }
-    val peopleScope = if (groupName.isBlank()) "everyone" else viewModel.formatGroupName(groupName).take(20)
+    val peopleScope = if (groupName.isBlank()) {
+        "everyone"
+    } else {
+        viewModel.formatGroupName(groupName).take(20)
+    }
     val peopleLabel = if (allOthersSelected) {
         "All of $peopleScope"
     } else {
@@ -328,9 +336,9 @@ fun AddExpenseDialog(
 
     LaunchedEffect(totalAmountString, selectedPayerIds.size) {
         if (totalAmountString.isNotEmpty() && selectedPayerIds.size == 1 && touchedPayerIds.isEmpty()) {
-            val total = totalAmountString.toDoubleOrNull() ?: 0.0
+            val target = totalAmountString.toDoubleOrNull() ?: 0.0
             val id = selectedPayerIds.first()
-            payerAmounts[id] = formatAmount(total)
+            payerAmounts[id] = formatAmount(target)
         } else if (totalAmountString.isNotEmpty() && selectedPayerIds.size > 1 && touchedPayerIds.isEmpty()) {
             splitPayersEvenly()
         }
@@ -348,7 +356,7 @@ fun AddExpenseDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onDismiss) {
@@ -372,7 +380,7 @@ fun AddExpenseDialog(
                     modifier = Modifier
                         .weight(1f)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                        .padding(horizontal = 16.dp, vertical = 16.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -388,7 +396,8 @@ fun AddExpenseDialog(
                                     closeSplitDropdowns()
                                     showPeople = !showPeople
                                 }
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 peopleLabel,
@@ -403,7 +412,9 @@ fun AddExpenseDialog(
                         orderedMembers.forEach { member ->
                             val isInvolved = involvedIds.contains(member.id)
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Checkbox(
@@ -425,7 +436,7 @@ fun AddExpenseDialog(
                         }
                     }
 
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(16.dp))
                     val detectedCategory = SpendingCategory.detectCategory(description)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -454,17 +465,18 @@ fun AddExpenseDialog(
                                 .onFocusChanged { focusState ->
                                     if (focusState.isFocused) closeSplitDropdowns()
                                 },
-                            singleLine = true
+                            singleLine = true,
+                            shape = FieldShape
                         )
                     }
                     Text(
                         "${detectedCategory.displayName} · auto-detected category",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 52.dp, top = 4.dp)
+                        modifier = Modifier.padding(start = 52.dp, top = 8.dp)
                     )
 
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(16.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = {
                             closeSplitDropdowns()
@@ -488,14 +500,18 @@ fun AddExpenseDialog(
                                     if (focusState.isFocused) closeSplitDropdowns()
                                 },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            shape = FieldShape
                         )
                     }
                     HorizontalDivider()
 
                     Spacer(Modifier.height(16.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Paid by ", style = MaterialTheme.typography.titleSmall)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Paid by", style = MaterialTheme.typography.titleSmall)
                         InlineToggleButton(
                             label = payerButtonLabel,
                             expanded = showSplit,
@@ -504,7 +520,7 @@ fun AddExpenseDialog(
                                 showSplit = !showSplit
                             }
                         )
-                        Text(" and split ", style = MaterialTheme.typography.titleSmall)
+                        Text("and split", style = MaterialTheme.typography.titleSmall)
                         InlineToggleButton(
                             label = splitButtonLabel,
                             expanded = showSplitOptions,
@@ -518,7 +534,7 @@ fun AddExpenseDialog(
                         "(${formatAmount(perPerson)}/person)",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 4.dp, top = 8.dp)
+                        modifier = Modifier.padding(top = 8.dp)
                     )
 
                     if (showSplit) {
@@ -527,7 +543,9 @@ fun AddExpenseDialog(
                         orderedMembers.forEach { member ->
                             val isSelected = selectedPayerIds.contains(member.id)
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Checkbox(
@@ -562,9 +580,10 @@ fun AddExpenseDialog(
                                                 )
                                             }
                                         },
-                                        modifier = Modifier.width(92.dp),
+                                        modifier = Modifier.width(88.dp),
                                         singleLine = true,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        shape = FieldShape
                                     )
                                 }
                             }
@@ -589,14 +608,15 @@ fun AddExpenseDialog(
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             splitModeEntries.forEach { (label, mode) ->
                                 val selected = splitMode == mode
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .heightIn(min = 48.dp)
+                                        .clip(FieldShape)
                                         .background(
                                             if (selected) {
                                                 MaterialTheme.colorScheme.primaryContainer
@@ -604,10 +624,8 @@ fun AddExpenseDialog(
                                                 MaterialTheme.colorScheme.surfaceVariant
                                             }
                                         )
-                                        .clickable {
-                                            changeSplitMode(mode)
-                                        }
-                                        .padding(vertical = 8.dp),
+                                        .clickable { changeSplitMode(mode) }
+                                        .padding(horizontal = 8.dp, vertical = 12.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
@@ -622,7 +640,7 @@ fun AddExpenseDialog(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(12.dp))
                         val splitUnit = when (splitMode) {
                             SplitMode.SHARES -> "share"
                             SplitMode.PERCENTAGE -> "%"
@@ -632,7 +650,9 @@ fun AddExpenseDialog(
                             .filter { involvedIds.contains(it.id) }
                             .forEach { member ->
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
@@ -644,15 +664,12 @@ fun AddExpenseDialog(
                                     )
                                     if (splitMode == SplitMode.SHARES) {
                                         IconButton(
-                                            onClick = {
-                                                adjustShares(member.id, -1)
-                                            },
-                                            modifier = Modifier.size(32.dp)
+                                            onClick = { adjustShares(member.id, -1) },
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
                                                 Icons.Default.Remove,
-                                                contentDescription = "Reduce share",
-                                                modifier = Modifier.size(16.dp)
+                                                contentDescription = "Reduce share"
                                             )
                                         }
                                     }
@@ -685,30 +702,23 @@ fun AddExpenseDialog(
                                                 }
                                             }
                                         },
-                                        modifier = Modifier
-                                            .width(70.dp)
-                                            .height(40.dp)
-                                            .onFocusChanged { focusState ->
-                                                if (focusState.isFocused) {}
-                                            },
+                                        modifier = Modifier.width(88.dp),
                                         singleLine = true,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        shape = FieldShape
                                     )
                                     if (splitMode == SplitMode.SHARES) {
                                         IconButton(
-                                            onClick = {
-                                                adjustShares(member.id, 1)
-                                            },
-                                            modifier = Modifier.size(32.dp)
+                                            onClick = { adjustShares(member.id, 1) },
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
                                                 Icons.Default.Add,
-                                                contentDescription = "Add share",
-                                                modifier = Modifier.size(16.dp)
+                                                contentDescription = "Add share"
                                             )
                                         }
                                     }
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(8.dp))
                                     Text(
                                         splitUnit,
                                         style = MaterialTheme.typography.labelSmall,
@@ -754,13 +764,16 @@ fun AddExpenseDialog(
                         )
                     }
 
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(24.dp))
                     MetadataToolbar(
-                        groupLabel = if (groupName.isBlank()) "Group" else viewModel.formatGroupName(groupName).take(12),
+                        groupLabel = if (groupName.isBlank()) {
+                            "Group"
+                        } else {
+                            viewModel.formatGroupName(groupName).take(12)
+                        },
                         closeDropdowns = ::closeSplitDropdowns,
-                        onHint = {
-                            hint = it
-                        }
+                        onHint = { hint = it },
+                        onTodaySelected = { showDatePicker = true }
                     )
                 }
 
@@ -791,7 +804,7 @@ fun AddExpenseDialog(
                                         )
                                         Column(
                                             modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Text(
                                                 text = option.name,
@@ -811,6 +824,17 @@ fun AddExpenseDialog(
                         confirmButton = {
                             TextButton(onClick = { showCurrencyPicker = false }) { Text("Done") }
                         }
+                    )
+                }
+
+                if (showDatePicker) {
+                    CalendarDateTimePicker(
+                        onDateTimeSelected = { dateTime ->
+                            selectedDate = dateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                            showDatePicker = false
+                            hint = "Date set to ${SimpleDateFormat("dd MMM yyyy, h:mm a", Locale.getDefault()).format(Date(selectedDate))}"
+                        },
+                        onDismiss = { showDatePicker = false }
                     )
                 }
             }
@@ -836,11 +860,11 @@ private fun InlineToggleButton(
     }
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(FieldShape)
             .background(backgroundColor)
-            .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline, FieldShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -855,7 +879,8 @@ private fun InlineToggleButton(
 private fun MetadataToolbar(
     groupLabel: String,
     closeDropdowns: () -> Unit,
-    onHint: (String) -> Unit
+    onHint: (String) -> Unit,
+    onTodaySelected: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -863,7 +888,7 @@ private fun MetadataToolbar(
     ) {
         MetaAction(Icons.Default.CalendarToday, "Today") {
             closeDropdowns()
-            onHint("Date picker coming soon")
+            onTodaySelected()
         }
         MetaAction(Icons.Default.Groups, groupLabel) {
             closeDropdowns()
@@ -888,9 +913,9 @@ private fun MetaAction(
 ) {
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(FieldShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -898,12 +923,81 @@ private fun MetaAction(
             icon,
             contentDescription = label,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(24.dp)
         )
         Text(
-            label,
+            text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CalendarDateTimePicker(
+    onDateTimeSelected: (LocalDateTime) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var showTimePicker by remember { mutableStateOf(false) }
+    var pickedDate by remember { mutableStateOf<LocalDate?>(null) }
+
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = System.currentTimeMillis()
+    )
+
+    if (!showTimePicker) {
+        DatePickerDialog(
+            onDismissRequest = onDismiss,
+            confirmButton = {
+                TextButton(
+                    enabled = datePickerState.selectedDateMillis != null,
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            pickedDate = Instant.ofEpochMilli(millis)
+                                .atZone(ZoneOffset.UTC)
+                                .toLocalDate()
+                            showTimePicker = true
+                        }
+                    }
+                ) {
+                    Text("Next")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    } else {
+        val now = LocalTime.now()
+        val timePickerState = rememberTimePickerState(
+            initialHour = now.hour,
+            initialMinute = now.minute,
+            is24Hour = false
+        )
+
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val date = pickedDate ?: LocalDate.now()
+                        val time = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                        onDateTimeSelected(LocalDateTime.of(date, time))
+                        onDismiss()
+                    }
+                ) {
+                    Text("OK")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) { Text("Back") }
+            },
+            text = {
+                TimePicker(state = timePickerState)
+            }
         )
     }
 }

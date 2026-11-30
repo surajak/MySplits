@@ -30,11 +30,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.SohamProject.mysplits.ui.theme.Coral
-import com.SohamProject.mysplits.ui.theme.Line
-import com.SohamProject.mysplits.ui.theme.Mint
-import com.SohamProject.mysplits.ui.theme.MintDark
-import com.SohamProject.mysplits.ui.theme.MintSoft
 
 enum class BottomTab { FRIENDS, GROUPS, ACTIVITY, ACCOUNT }
 
@@ -46,9 +41,9 @@ fun MySplitsBottomBar(
     activeTab: BottomTab,
     onTabSelected: (BottomTab) -> Unit
 ) {
-    val inactive = Color(0xFF5C6670)
+    val inactive = MaterialTheme.colorScheme.onSurfaceVariant
 
-    Surface(color = Color.White, shadowElevation = 0.dp) {
+    Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 0.dp) {
         Column(
             modifier = Modifier.navigationBarsPadding()
         ) {
@@ -56,7 +51,7 @@ fun MySplitsBottomBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(Line)
+                    .background(MaterialTheme.colorScheme.outlineVariant)
             )
             Row(
                 modifier = Modifier
@@ -107,7 +102,7 @@ private fun BottomTabItem(
     inactiveColor: Color,
     onClick: () -> Unit
 ) {
-    val color = if (selected) Mint else inactiveColor
+    val color = if (selected) MaterialTheme.colorScheme.primary else inactiveColor
     Column(
         modifier = modifier
             .clickable(onClick = onClick)
@@ -132,7 +127,7 @@ private fun ActivityTabItem(
     inactiveColor: Color,
     onClick: () -> Unit
 ) {
-    val color = if (selected) Mint else inactiveColor
+    val color = if (selected) MaterialTheme.colorScheme.primary else inactiveColor
     Column(
         modifier = modifier
             .clickable(onClick = onClick)
@@ -151,8 +146,8 @@ private fun ActivityTabItem(
                 modifier = Modifier
                     .size(8.dp)
                     .offset(x = 8.dp, y = (-8).dp)
-                    .border(1.5.dp, Color.White, CircleShape)
-                    .background(Coral, CircleShape)
+                    .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
+                    .background(MaterialTheme.colorScheme.error, CircleShape)
             )
         }
         Text(
@@ -171,7 +166,7 @@ private fun AccountTabItem(
     inactiveColor: Color,
     onClick: () -> Unit
 ) {
-    val color = if (selected) Mint else inactiveColor
+    val color = if (selected) MaterialTheme.colorScheme.primary else inactiveColor
     Column(
         modifier = modifier
             .clickable(onClick = onClick)
@@ -183,10 +178,14 @@ private fun AccountTabItem(
             modifier = Modifier
                 .size(24.dp)
                 .clip(CircleShape)
-                .background(MintSoft),
+                .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center
         ) {
-            Text("Y", style = MaterialTheme.typography.labelSmall, color = MintDark)
+            Text(
+                "Y",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
         }
         Text(
             "Account",
