@@ -624,7 +624,7 @@ fun AddExpenseDialog(
                         val splitUnit = when (splitMode) {
                             SplitMode.SHARES -> "share"
                             SplitMode.PERCENTAGE -> "%"
-                            SplitMode.AMOUNT -> "$"
+                            SplitMode.AMOUNT -> currency
                         }
                         orderedMembers
                             .filter { involvedIds.contains(it.id) }
@@ -685,8 +685,9 @@ fun AddExpenseDialog(
                                         },
                                         modifier = Modifier
                                             .width(if (splitMode == SplitMode.SHARES) 64.dp else 88.dp)
+                                            .height(32.dp)
                                             .onFocusChanged { focusState ->
-                                                if (focusState.isFocused) closeSplitDropdowns()
+                                                if (focusState.isFocused) {}
                                             },
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
@@ -718,7 +719,7 @@ fun AddExpenseDialog(
                             SplitMode.SHARES -> "Total shares: ${formatSplitValue(weightSum)}"
                             SplitMode.PERCENTAGE -> "Total: ${formatSplitValue(weightSum)}%"
                             SplitMode.AMOUNT ->
-                                "Total: ${'$'}${formatSplitValue(weightSum)} of ${'$'}${formatSplitValue(total ?: 0.0)}"
+                                "Total: $currency${formatSplitValue(weightSum)} of $currency${formatSplitValue(total ?: 0.0)}"
                         }
                         Text(
                             splitTotalText,

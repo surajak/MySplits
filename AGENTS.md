@@ -15,3 +15,13 @@ Single-context: one root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain
 ### Designing UI, Layout Instructions
 
  Before editing any component of UI, visuals, Layout, compulsory read and follow `docs/agents/DESIGN_SYSTEM.md`.
+
+### Push Policy
+
+Do **not** commit or push to GitHub without explicit user approval.
+
+- Run builds locally as needed (`.\gradlew.bat assembleDebug`).
+- When local build successes, ask user for commit and git push. 
+- Commit only when explicitly told to commit.
+- Push only when explicitly told to push.
+- Always ask the user before any `git push` operation.

@@ -28,15 +28,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig signingConfigs.release
-        }
-    }
-    signingConfigs {
-        create("release") {
-            storeFile = file(System.getenv("RELEASE_KEYSTORE") ?: "app/release.keystore")
-            storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD") ?: ""
-            keyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: "mysplits"
-            keyPassword = System.getenv("RELEASE_KEY_PASSWORD") ?: ""
         }
     }
     compileOptions {
