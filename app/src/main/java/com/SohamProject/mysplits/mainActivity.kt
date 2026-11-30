@@ -19,8 +19,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.SohamProject.mysplits.ui.theme.MySplitsTheme
 
-private const val APP_VERSION_CODE = 7
-private const val APP_VERSION_NAME = "1.7"
+private const val APP_VERSION_CODE = 8
+private const val APP_VERSION_NAME = "1.8"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
