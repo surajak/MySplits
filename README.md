@@ -4,13 +4,22 @@ Split group expenses on Android. Built with Kotlin, Jetpack Compose, Room, Fireb
 
 ## Features
 
-- Material 3 UI with dynamic color on Android 12+
-- Multiple groups and members
-- Weighted splits and multiple payers per expense
-- Settlement suggestions
-- PDF export
-- Offline-first local storage with optional online sync
-- Invite-code and QR-code group joining
+- **Material 3 UI** with dynamic color on Android 12+
+- **Multiple groups and members** - create and manage multiple expense groups
+- **Weighted splits and multiple payers** per expense
+- **Category tags** - automatic category detection from expense title (Food, Transport, Groceries, Rent, Utilities, Shopping, Entertainment, Health, Travel, General)
+- **Settlement suggestions** - see who owes whom
+- **PDF export** - export expense reports
+- **Offline-first** with Room local database and optional online sync
+- **Anonymous sign-in** via Firebase Authentication
+- **Invite-code and QR-code group joining**
+- **Category badges** - visual category icons on every expense
+- **Auto-payer distribution** - total amount auto-distributes across selected payers
+- **Expense detail view** - view payer breakdown and shared amounts per person
+
+## Download
+
+Get the latest release APK from **[Releases](https://github.com/surajak/MySplits/releases)**.
 
 ## Build locally
 
@@ -40,10 +49,10 @@ Changes from any device update the other devices in real time. The join code is 
 ![Multiple payers](screenshots/Add%20Expenses%20multiple%20payee.png)
 ![Settlement](screenshots/settlement%20suggestion.png)
 
-## Download
-
-Get the latest release APK from [Releases](https://github.com/surajak/MySplits/releases).
-
 ## Security
 
 Read [SECURITY.md](SECURITY.md) for the credential-rotation and database-rules steps.
+
+## License
+
+MIT License
