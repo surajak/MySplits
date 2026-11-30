@@ -73,13 +73,15 @@ jobs:
         run: |
           PREVIOUS_TAG=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo "")
           if [ -z "$PREVIOUS_TAG" ]; then
-            git log --pretty=format:"- %s" -20 > changelog.txt
+            CHANGELOG=$(git log --pretty=format:"- %s" -20)
           else
-            git log --pretty=format:"- %s" "${PREVIOUS_TAG}..HEAD" > changelog.txt
+            CHANGELOG=$(git log --pretty=format:"- %s" "${PREVIOUS_TAG}..HEAD")
           fi
+          # Guarantee a trailing newline so the closing delimiter always lands
+          # on its own line; '%s' keeps commit-message contents literal.
           {
             echo 'changelog<<CHANGELOG_EOF'
-            cat changelog.txt
+            printf '%s\n' "$CHANGELOG"
             echo 'CHANGELOG_EOF'
           } >> $GITHUB_OUTPUT
 
