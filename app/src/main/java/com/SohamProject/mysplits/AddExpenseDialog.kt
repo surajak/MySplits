@@ -24,6 +24,8 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocalTaxi
 import androidx.compose.material.icons.automirrored.filled.Note
 import androidx.compose.material.icons.filled.PhotoCamera
