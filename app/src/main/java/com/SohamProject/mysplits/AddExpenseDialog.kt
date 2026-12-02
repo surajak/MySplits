@@ -87,7 +87,7 @@ fun AddExpenseDialog(
     initialPayers: Map<Int, Double> = emptyMap(),
     initialWeights: Map<Int, Double> = emptyMap(),
     onDismiss: () -> Unit,
-    onConfirm: (String, Double, Map<Int, Double>, Map<Int, Double>) -> Unit
+    onConfirm: (String, Double, Map<Int, Double>, Map<Int, Double>, Long) -> Unit
 ) {
     var description by remember(initialDescription) { mutableStateOf(initialDescription) }
     var totalAmountString by remember(initialAmount) {
@@ -368,7 +368,7 @@ fun AddExpenseDialog(
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(
-                        onClick = { onConfirm(description.trim(), total!!, finalPayers, finalInvolved) },
+                        onClick = { onConfirm(description.trim(), total!!, finalPayers, finalInvolved, selectedDate) },
                         enabled = valid
                     ) {
                         Text("Save")

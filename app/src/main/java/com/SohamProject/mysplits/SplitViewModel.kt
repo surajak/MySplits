@@ -263,7 +263,7 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    suspend fun addExistingMember(groupId: Int, source: Member) = withContext(Dispatchers.IO) {
+    suspend fun addExistingMember(groupId: Int, source: Member, actorMemberId: Int? = null) = withContext(Dispatchers.IO) {
         val personId = personIdOf(source)
         val alreadyThere = dao.getMembersForGroupSync(groupId)
             .any { personIdOf(it) == personId }
@@ -279,6 +279,12 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
                 defaultWeight = source.defaultWeight,
                 personId = personId
             )
+        )
+        logActivity(
+            groupId = groupId,
+            type = "MEMBER_JOINED",
+            actorMemberId = actorMemberId,
+            memberName = source.name
         )
         uploadIfOnline(groupId)
     }
@@ -296,7 +302,14 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun addSelfAsNewMember(groupId: Int): Int = withContext(Dispatchers.IO) {
         val name = _userName.value.ifBlank { "You" }
-        addMemberInternal(groupId, name, 1.0)
+        val memberId = addMemberInternal(groupId, name, 1.0)
+        logActivity(
+            groupId = groupId,
+            type = "MEMBER_JOINED",
+            actorMemberId = memberId,
+            memberName = name
+        )
+        return@withContext memberId
     }
 
     private suspend fun addMemberInternal(groupId: Int, name: String, weight: Double): Int {
@@ -353,7 +366,7 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
             val desired = nameByPerson[personIdOf(member)] ?: return@forEach
             if (member.name != desired) {
                 dao.updateMember(member.copy(name = desired))
-                affectedGroups.add(member.groupId)
+                member.groupId?.let { affectedGroups.add(it) }
             }
         }
         affectedGroups.forEach { uploadIfOnline(it) }
@@ -369,6 +382,10 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
     fun getAllPayers(): Flow<List<ExpensePayer>> = dao.getAllPayersFlow()
 
     fun getAllShares(): Flow<List<ExpenseShare>> = dao.getAllSharesFlow()
+
+    fun getActivityLogs(): Flow<List<ActivityLog>> = dao.getAllActivityLogs()
+
+    fun getActivityLogsForGroup(groupId: Int): Flow<List<ActivityLog>> = dao.getActivityLogsForGroup(groupId)
 
     fun getGroupBalances(groupId: Int): Flow<Map<String, Double>> = flow {
         val shares = dao.getAllGroupShares(groupId)
@@ -389,11 +406,14 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         description: String,
         totalAmount: Double,
         payerMap: Map<Int, Double>,
-        involvedMap: Map<Int, Double>
+        involvedMap: Map<Int, Double>,
+        date: Long = System.currentTimeMillis(),
+        actorMemberId: Int? = null,
+        currency: String = "$"
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val expenseId = dao.insertExpense(
-                Expense(groupId = groupId, description = description.trim(), totalAmount = totalAmount)
+                Expense(groupId = groupId, description = description.trim(), totalAmount = totalAmount, date = date)
             ).toInt()
 
             dao.insertPayers(
@@ -416,7 +436,105 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
 
+            logActivity(
+                groupId = groupId,
+                type = "EXPENSE_ADDED",
+                actorMemberId = actorMemberId,
+                expenseId = expenseId,
+                newDescription = description.trim(),
+                newAmount = totalAmount,
+                currency = currency
+            )
+
             uploadIfOnline(groupId)
+        }
+    }
+
+    fun editExpense(
+        groupId: Int,
+        expense: Expense,
+        newDescription: String,
+        newAmount: Double,
+        payerMap: Map<Int, Double>,
+        involvedMap: Map<Int, Double>,
+        actorMemberId: Int? = null,
+        currency: String = "$"
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val oldDescription = expense.description
+            val oldAmount = expense.totalAmount
+            val expenseId = expense.id
+
+            dao.deleteExpense(expenseId)
+
+            val newExpenseId = dao.insertExpense(
+                Expense(groupId = groupId, description = newDescription.trim(), totalAmount = newAmount, date = expense.date)
+            ).toInt()
+
+            dao.insertPayers(
+                payerMap.map { (id, amount) ->
+                    ExpensePayer(expenseId = newExpenseId, memberId = id, amountPaid = amount)
+                }
+            )
+
+            val totalWeight = involvedMap.values.sum()
+            if (totalWeight > 0) {
+                dao.insertShares(
+                    involvedMap.map { (memberId, weight) ->
+                        ExpenseShare(
+                            expenseId = newExpenseId,
+                            memberId = memberId,
+                            weight = weight,
+                            amountOwed = newAmount * weight / totalWeight
+                        )
+                    }
+                )
+            }
+
+            logActivity(
+                groupId = groupId,
+                type = "EXPENSE_EDITED",
+                actorMemberId = actorMemberId,
+                expenseId = expenseId,
+                oldDescription = oldDescription,
+                oldAmount = oldAmount,
+                newDescription = newDescription.trim(),
+                newAmount = newAmount,
+                currency = currency
+            )
+
+            uploadIfOnline(groupId)
+        }
+    }
+
+    private fun logActivity(
+        groupId: Int,
+        type: String,
+        actorMemberId: Int? = null,
+        expenseId: Int? = null,
+        oldDescription: String? = null,
+        oldAmount: Double? = null,
+        newDescription: String? = null,
+        newAmount: Double? = null,
+        currency: String? = null,
+        memberName: String? = null
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.insertActivityLog(
+                ActivityLog(
+                    groupId = groupId,
+                    type = type,
+                    timestamp = System.currentTimeMillis(),
+                    actorMemberId = actorMemberId,
+                    expenseId = expenseId,
+                    oldDescription = oldDescription,
+                    oldAmount = oldAmount,
+                    newDescription = newDescription,
+                    newAmount = newAmount,
+                    currency = currency,
+                    memberName = memberName
+                )
+            )
         }
     }
 
@@ -467,9 +585,18 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         emit(result)
     }
 
-    fun deleteExpense(expense: Expense) {
+    fun deleteExpense(expense: Expense, actorMemberId: Int? = null, currency: String = "$") {
         viewModelScope.launch(Dispatchers.IO) {
             dao.deleteExpense(expense.id)
+            logActivity(
+                groupId = expense.groupId,
+                type = "EXPENSE_DELETED",
+                actorMemberId = actorMemberId,
+                expenseId = expense.id,
+                oldDescription = expense.description,
+                oldAmount = expense.totalAmount,
+                currency = currency
+            )
             uploadIfOnline(expense.groupId)
         }
     }
@@ -481,6 +608,19 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             stopListeningToGroup(group.remoteId ?: "")
             dao.deleteGroup(group)
+        }
+    }
+
+    fun deleteMember(member: Member) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.deleteMember(member)
+        }
+    }
+
+    fun deleteFriend(personId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val rows = dao.getMembersByPersonIdSync(personId)
+            rows.forEach { dao.deleteMember(it) }
         }
     }
 

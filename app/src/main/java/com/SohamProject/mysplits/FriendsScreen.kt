@@ -22,9 +22,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -36,11 +38,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -88,6 +93,7 @@ fun FriendsScreen(
     var showAddMember by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<FriendItem?>(null) }
     var renameInput by remember { mutableStateOf("") }
+    var friendToDelete by remember { mutableStateOf<FriendItem?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -235,17 +241,49 @@ fun FriendsScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(items = friends, key = { it.id }) { friend ->
-                    FriendCard(
-                        friend = friend,
-                        onClick = {
-                            if (friend.isSelf) {
-                                onTabSelected(BottomTab.ACCOUNT)
-                            } else {
-                                renameTarget = friend
-                                renameInput = friend.label
+                    if (friend.isSelf) {
+                        FriendCard(
+                            friend = friend,
+                            onClick = { onTabSelected(BottomTab.ACCOUNT) }
+                        )
+                    } else {
+                        val dismissState = rememberSwipeToDismissBoxState(
+                            confirmValueChange = { value ->
+                                if (value == SwipeToDismissBoxValue.EndToStart) {
+                                    friendToDelete = friend
+                                }
+                                false
                             }
+                        )
+                        SwipeToDismissBox(
+                            state = dismissState,
+                            enableDismissFromStartToEnd = false,
+                            backgroundContent = {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(CardDefaults.shape)
+                                        .background(MaterialTheme.colorScheme.errorContainer),
+                                    contentAlignment = Alignment.CenterEnd
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Delete",
+                                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.padding(end = 20.dp)
+                                    )
+                                }
+                            }
+                        ) {
+                            FriendCard(
+                                friend = friend,
+                                onClick = {
+                                    renameTarget = friend
+                                    renameInput = friend.label
+                                }
+                            )
                         }
-                    )
+                    }
                 }
             }
         }
@@ -305,6 +343,28 @@ fun FriendsScreen(
                     viewModel.renamePerson(friend.personId, renameInput)
                     snackbarHostState.showSnackbar("Name updated in every group")
                 }
+            }
+        )
+    }
+
+    friendToDelete?.let { friend ->
+        AlertDialog(
+            onDismissRequest = { friendToDelete = null },
+            title = { Text("Remove friend?") },
+            text = { Text("Remove \"${friend.label}\" from all groups? Their expense history will remain but they won't appear in your friends list.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteFriend(friend.personId)
+                        friendToDelete = null
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) { Text("Remove") }
+            },
+            dismissButton = {
+                TextButton(onClick = { friendToDelete = null }) { Text("Cancel") }
             }
         )
     }

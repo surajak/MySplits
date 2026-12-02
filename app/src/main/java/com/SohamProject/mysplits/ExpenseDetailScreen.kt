@@ -1,7 +1,6 @@
 package com.SohamProject.mysplits
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,13 +59,6 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-private val DetailHeader = Color(0xFFDCECE4)
-private val DetailInk = Color(0xFF222222)
-private val DetailMuted = Color(0xFF757575)
-private val DetailLine = Color(0xFFD0D0D0)
-private val DetailDivider = Color(0xFFE0E0E0)
-private val DetailCommentBorder = Color(0xFFCCCCCC)
-private val DetailSendOff = Color(0xFFBDBDBD)
 private val DetailSubRowHeight = 24.dp
 private val DetailSubRowSpacing = 12.dp
 private val DetailSubRowTopGap = 14.dp
@@ -81,7 +72,9 @@ fun ExpenseDetailScreen(
     selfPersonId: String?,
     personIdOf: (Member) -> String,
     currency: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onDelete: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null
 ) {
     var comment by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -117,16 +110,19 @@ fun ExpenseDetailScreen(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.surface
+        ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Scaffold(
-                    containerColor = Color.White,
+                    containerColor = MaterialTheme.colorScheme.surface,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     bottomBar = {
-                        Surface(color = Color.White) {
+                        Surface(color = MaterialTheme.colorScheme.surface) {
                             Column(modifier = Modifier.imePadding()) {
                                 HorizontalDivider(
-                                    color = DetailDivider,
+                                    color = MaterialTheme.colorScheme.outlineVariant,
                                     thickness = 1.dp
                                 )
                                 Row(
@@ -142,7 +138,7 @@ fun ExpenseDetailScreen(
                                             Text(
                                                 "Add a comment",
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = DetailMuted
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         },
                                         modifier = Modifier
@@ -150,10 +146,10 @@ fun ExpenseDetailScreen(
                                             .height(40.dp),
                                         shape = RoundedCornerShape(20.dp),
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = DetailMuted,
-                                            unfocusedBorderColor = DetailCommentBorder,
-                                            focusedContainerColor = Color.White,
-                                            unfocusedContainerColor = Color.White
+                                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                            unfocusedContainerColor = MaterialTheme.colorScheme.surface
                                         ),
                                         singleLine = true
                                     )
@@ -167,7 +163,11 @@ fun ExpenseDetailScreen(
                                         Icon(
                                             Icons.AutoMirrored.Filled.Send,
                                             contentDescription = "Send comment",
-                                            tint = if (comment.isNotBlank()) DetailInk else DetailSendOff
+                                            tint = if (comment.isNotBlank()) {
+                                                MaterialTheme.colorScheme.onSurface
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
                                         )
                                     }
                                 }
@@ -180,13 +180,13 @@ fun ExpenseDetailScreen(
                             .fillMaxSize()
                             .padding(padding)
                             .navigationBarsPadding()
-                            .background(Color.White)
+                            .background(MaterialTheme.colorScheme.surface)
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(96.dp)
-                                .background(DetailHeader)
+                                .background(MaterialTheme.colorScheme.primaryContainer)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -199,7 +199,7 @@ fun ExpenseDetailScreen(
                                     Icon(
                                         Icons.AutoMirrored.Filled.ArrowBack,
                                         contentDescription = "Back",
-                                        tint = DetailInk
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                 }
                                 Spacer(Modifier.weight(1f))
@@ -208,38 +208,42 @@ fun ExpenseDetailScreen(
                                         Icon(
                                             Icons.Default.PhotoCamera,
                                             contentDescription = "Add photo",
-                                            tint = DetailInk
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
                                         Box(
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
                                                 .size(14.dp)
                                                 .clip(CircleShape)
-                                                .background(DetailHeader),
+                                                .background(MaterialTheme.colorScheme.primaryContainer),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 Icons.Default.Add,
                                                 contentDescription = null,
-                                                tint = DetailInk,
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                                 modifier = Modifier.size(10.dp)
                                             )
                                         }
                                     }
                                 }
-                                IconButton(onClick = { hint("Delete expense coming soon") }) {
-                                    Icon(
-                                        Icons.Default.Delete,
-                                        contentDescription = "Delete expense",
-                                        tint = DetailInk
-                                    )
+                                onDelete?.let { deleteAction ->
+                                    IconButton(onClick = deleteAction) {
+                                        Icon(
+                                            Icons.Default.Delete,
+                                            contentDescription = "Delete expense",
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
                                 }
-                                IconButton(onClick = { hint("Edit expense coming soon") }) {
-                                    Icon(
-                                        Icons.Default.Edit,
-                                        contentDescription = "Edit expense",
-                                        tint = DetailInk
-                                    )
+                                onEdit?.let { editAction ->
+                                    IconButton(onClick = editAction) {
+                                        Icon(
+                                            Icons.Default.Edit,
+                                            contentDescription = "Edit expense",
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -252,7 +256,7 @@ fun ExpenseDetailScreen(
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Medium
                                 ),
-                                color = DetailInk
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
@@ -261,13 +265,13 @@ fun ExpenseDetailScreen(
                                     fontSize = 28.sp,
                                     fontWeight = FontWeight.Bold
                                 ),
-                                color = DetailInk
+                                color = MaterialTheme.colorScheme.primary
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 "Added by $creator on $addedOn",
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                                color = DetailMuted
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(Modifier.height(24.dp))
 
@@ -279,13 +283,13 @@ fun ExpenseDetailScreen(
                                     modifier = Modifier
                                         .size(36.dp)
                                         .clip(CircleShape)
-                                        .background(DetailHeader),
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         Icons.Default.Person,
                                         contentDescription = null,
-                                        tint = DetailMuted,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -296,10 +300,11 @@ fun ExpenseDetailScreen(
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Medium
                                     ),
-                                    color = DetailInk
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
 
+                            val outlineColor = MaterialTheme.colorScheme.outlineVariant
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -310,7 +315,7 @@ fun ExpenseDetailScreen(
                                         val spacing = DetailSubRowSpacing.toPx()
                                         val topGap = DetailSubRowTopGap.toPx()
                                         drawLine(
-                                            color = DetailLine,
+                                            color = outlineColor,
                                             start = Offset(lineX, 0f),
                                             end = Offset(lineX, size.height),
                                             strokeWidth = 1.dp.toPx()
@@ -318,7 +323,7 @@ fun ExpenseDetailScreen(
                                         shares.forEachIndexed { index, _ ->
                                             val y = topGap + index * (rowHeight + spacing) + rowHeight / 2
                                             drawLine(
-                                                color = DetailLine,
+                                                color = outlineColor,
                                                 start = Offset(lineX, y),
                                                 end = Offset(branchEnd, y),
                                                 strokeWidth = 1.dp.toPx()
@@ -348,7 +353,7 @@ fun ExpenseDetailScreen(
                                                 style = MaterialTheme.typography.bodyMedium.copy(
                                                     fontSize = 14.sp
                                                 ),
-                                                color = DetailMuted
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }

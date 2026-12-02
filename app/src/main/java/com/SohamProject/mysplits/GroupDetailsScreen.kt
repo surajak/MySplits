@@ -240,6 +240,7 @@ fun GroupDetailsScreen(
     var showQrDialog by remember { mutableStateOf(false) }
     var expenseToDelete by remember { mutableStateOf<Expense?>(null) }
     var expenseToView by remember { mutableStateOf<Expense?>(null) }
+    var memberToDelete by remember { mutableStateOf<Member?>(null) }
 
     val listState = rememberLazyListState()
     var fabVisible by remember { mutableStateOf(true) }
@@ -564,23 +565,52 @@ fun GroupDetailsScreen(
                     members.forEach { member ->
                         val isYou = selfPersonIds[currentGroup.id] ==
                             viewModel.personIdOf(member)
-                        AssistChip(
-                            onClick = {
-                                if (currentGroup.isOnline) {
-                                    scope.launch {
-                                        viewModel.rememberSelfMember(currentGroup.id, member.id)
-                                        snackbarHostState.showSnackbar("You are ${member.name}")
-                                    }
+                        val dismissState = rememberSwipeToDismissBoxState(
+                            confirmValueChange = { value ->
+                                if (value == SwipeToDismissBoxValue.EndToStart) {
+                                    memberToDelete = member
                                 }
-                            },
-                            label = {
-                                Text(
-                                    "${member.name} · x${formatMoney(member.defaultWeight)}" +
-                                        if (isYou) " · YOU" else ""
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth()
+                                false
+                            }
                         )
+                        SwipeToDismissBox(
+                            state = dismissState,
+                            enableDismissFromStartToEnd = false,
+                            backgroundContent = {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(CardDefaults.shape)
+                                        .background(MaterialTheme.colorScheme.errorContainer),
+                                    contentAlignment = Alignment.CenterEnd
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Delete",
+                                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.padding(end = 20.dp)
+                                    )
+                                }
+                            }
+                        ) {
+                            AssistChip(
+                                onClick = {
+                                    if (currentGroup.isOnline) {
+                                        scope.launch {
+                                            viewModel.rememberSelfMember(currentGroup.id, member.id)
+                                            snackbarHostState.showSnackbar("You are ${member.name}")
+                                        }
+                                    }
+                                },
+                                label = {
+                                    Text(
+                                        "${member.name} · x${formatMoney(member.defaultWeight)}" +
+                                            if (isYou) " · YOU" else ""
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                         Spacer(Modifier.height(4.dp))
                     }
                 }
@@ -597,8 +627,17 @@ fun GroupDetailsScreen(
                 selfMemberId = selfMemberId,
                 groupName = currentGroup.name,
                 onDismiss = { showAddExpenseDialog = false },
-                onConfirm = { description, amount, payers, involved ->
-                    viewModel.addExpense(group.id, description, amount, payers, involved)
+                onConfirm = { description, amount, payers, involved, date ->
+                    viewModel.addExpense(
+                        groupId = group.id,
+                        description = description,
+                        totalAmount = amount,
+                        payerMap = payers,
+                        involvedMap = involved,
+                        date = date,
+                        actorMemberId = selfMemberId,
+                        currency = currency
+                    )
                     showAddExpenseDialog = false
                 }
             )
@@ -617,7 +656,10 @@ fun GroupDetailsScreen(
                 onPick = { member ->
                     showMemberPickerDialog = false
                     scope.launch {
-                        viewModel.addExistingMember(currentGroup.id, member)
+                        val selfMemberId = members.firstOrNull {
+                            viewModel.personIdOf(it) == selfPersonIds[currentGroup.id]
+                        }?.id
+                        viewModel.addExistingMember(currentGroup.id, member, selfMemberId)
                         snackbarHostState.showSnackbar("Added ${member.name} to ${currentGroup.name}")
                     }
                 },
@@ -686,6 +728,28 @@ fun GroupDetailsScreen(
             )
         }
 
+        memberToDelete?.let { member ->
+            AlertDialog(
+                onDismissRequest = { memberToDelete = null },
+                title = { Text("Remove member?") },
+                text = { Text("Remove \"${member.name}\" from this group? Their expense history will remain but they won't be in future splits.") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            viewModel.deleteMember(member)
+                            memberToDelete = null
+                        },
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
+                    ) { Text("Remove") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { memberToDelete = null }) { Text("Cancel") }
+                }
+            )
+        }
+
         if (showSettlementDialog) {
             val settlementPlan by viewModel.getSettlementPlan(group.id)
                 .collectAsState(initial = emptyList())
@@ -725,16 +789,85 @@ fun GroupDetailsScreen(
         }
 
         expenseToView?.let { expense ->
+            val payersForExpense = allPayers.filter { it.expenseId == expense.id }
+            val sharesForExpense = allShares.filter { it.expenseId == expense.id }
+
+            val initialPayers = payersForExpense.associate { it.memberId to it.amountPaid }
+            val involvedWeights = sharesForExpense.associate { it.memberId to it.weight }
+
+            val selfMemberId = members.firstOrNull {
+                viewModel.personIdOf(it) == selfPersonIds[currentGroup.id]
+            }?.id
+
+            var showEditDialog by remember { mutableStateOf(false) }
+
+            if (showEditDialog) {
+                AddExpenseDialog(
+                    viewModel = viewModel,
+                    members = members,
+                    selfMemberId = selfMemberId,
+                    groupName = currentGroup.name,
+                    initialDescription = expense.description,
+                    initialAmount = expense.totalAmount,
+                    initialPayers = initialPayers,
+                    initialWeights = involvedWeights,
+                    onDismiss = { showEditDialog = false },
+                    onConfirm = { description, amount, payers, involved, date ->
+                        viewModel.editExpense(
+                            groupId = group.id,
+                            expense = expense,
+                            newDescription = description,
+                            newAmount = amount,
+                            payerMap = payers,
+                            involvedMap = involved,
+                            actorMemberId = selfMemberId,
+                            currency = currency
+                        )
+                        showEditDialog = false
+                        expenseToView = null
+                    }
+                )
+            }
+
+            var confirmDelete by remember { mutableStateOf(false) }
             ExpenseDetailScreen(
                 expense = expense,
-                payers = allPayers.filter { it.expenseId == expense.id },
-                shares = allShares.filter { it.expenseId == expense.id },
+                payers = payersForExpense,
+                shares = sharesForExpense,
                 members = members,
                 selfPersonId = selfPersonIds[currentGroup.id],
                 personIdOf = { member -> viewModel.personIdOf(member) },
                 currency = currency,
-                onDismiss = { expenseToView = null }
+                onDismiss = { expenseToView = null },
+                onDelete = {
+                    confirmDelete = true
+                },
+                onEdit = {
+                    showEditDialog = true
+                }
             )
+            if (confirmDelete) {
+                AlertDialog(
+                    onDismissRequest = { confirmDelete = false },
+                    title = { Text("Delete expense?") },
+                    text = { Text("Remove \"${expense.description}\" from this group? This cannot be undone.") },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                viewModel.deleteExpense(expense, selfMemberId, currency)
+                                expenseToView = null
+                                confirmDelete = false
+                            },
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            )
+                        ) { Text("Delete") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+                    }
+                )
+            }
         }
     }
 }

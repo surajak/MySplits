@@ -116,16 +116,28 @@ interface SplitDao {
     @Delete
     suspend fun deleteGroup(group: Group)
 
+    @Delete
+    suspend fun deleteMember(member: Member)
+
     @Update
     suspend fun updateGroup(group: Group)
 
     @Update
     suspend fun updateMember(member: Member)
+
+    @Insert
+    suspend fun insertActivityLog(log: ActivityLog): Long
+
+    @Query("SELECT * FROM activity_log WHERE groupId = :groupId ORDER BY timestamp DESC")
+    fun getActivityLogsForGroup(groupId: Int): Flow<List<ActivityLog>>
+
+    @Query("SELECT * FROM activity_log ORDER BY timestamp DESC")
+    fun getAllActivityLogs(): Flow<List<ActivityLog>>
 }
 
 @Database(
-    entities = [Group::class, Member::class, Expense::class, ExpensePayer::class, ExpenseShare::class],
-    version = 3
+    entities = [Group::class, Member::class, Expense::class, ExpensePayer::class, ExpenseShare::class, ActivityLog::class],
+    version = 5
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun splitDao(): SplitDao
@@ -154,6 +166,52 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `activity_log` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `groupId` INTEGER NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `timestamp` INTEGER NOT NULL,
+                        `actorMemberId` INTEGER,
+                        `expenseId` INTEGER,
+                        `oldDescription` TEXT,
+                        `oldAmount` REAL,
+                        `newDescription` TEXT,
+                        `newAmount` REAL,
+                        `currency` TEXT,
+                        `memberName` TEXT
+                    )
+                """.trimIndent())
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_activity_log_groupId_timestamp` ON `activity_log` (`groupId`, `timestamp`)"
+                )
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Make groupId nullable in members table by recreating the table
+                database.execSQL("""
+                    CREATE TABLE `members_new` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `groupId` INTEGER,
+                        `name` TEXT NOT NULL,
+                        `defaultWeight` REAL NOT NULL DEFAULT 1.0,
+                        `personId` TEXT NOT NULL DEFAULT '',
+                        FOREIGN KEY(`groupId`) REFERENCES `groups`(`id`) ON DELETE SET NULL
+                    )
+                """.trimIndent())
+                database.execSQL("""
+                    INSERT INTO `members_new` (`id`, `groupId`, `name`, `defaultWeight`, `personId`)
+                    SELECT `id`, `groupId`, `name`, `defaultWeight`, `personId` FROM `members`
+                """.trimIndent())
+                database.execSQL("DROP TABLE `members`")
+                database.execSQL("ALTER TABLE `members_new` RENAME TO `members`")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -161,7 +219,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "split_database"
                 )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
                 INSTANCE = instance
                 instance
