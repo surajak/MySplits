@@ -94,6 +94,6 @@ jobs:
             ## What's Changed
 
             ${{ steps.changelog.outputs.changelog }}
-          files: app/build/outputs/apk/release/app-release.apk
+          files: app/build/outputs/apk/release/MySplits_v${{ steps.version.outputs.version_name }}.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

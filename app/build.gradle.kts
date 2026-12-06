@@ -109,6 +109,19 @@ afterEvaluate {
             }
         }
     }
+
+    tasks.named("assembleRelease") {
+        doLast {
+            val apkFile = File("$buildDir/outputs/apk/release/app-release.apk")
+            val versionName = android.defaultConfig.versionName ?: "0.0"
+            val newName = "MySplits_v${versionName}.apk"
+            val newFile = File("$buildDir/outputs/apk/release/$newName")
+            if (apkFile.exists()) {
+                apkFile.renameTo(newFile)
+                println("APK renamed to: $newName")
+            }
+        }
+    }
 }
 
 
