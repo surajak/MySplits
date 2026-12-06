@@ -231,6 +231,10 @@ fun GroupDetailsScreen(
     val currency by viewModel.currency.collectAsState()
     val accountName by viewModel.userName.collectAsState()
 
+    val selfMemberId = members.firstOrNull {
+        viewModel.personIdOf(it) == selfPersonIds[currentGroup.id]
+    }?.id
+
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddExpenseDialog by remember { mutableStateOf(false) }
     var showAddMemberDialog by remember { mutableStateOf(false) }
@@ -618,9 +622,6 @@ fun GroupDetailsScreen(
         }
 
         if (showAddExpenseDialog) {
-            val selfMemberId = members.firstOrNull {
-                viewModel.personIdOf(it) == selfPersonIds[currentGroup.id]
-            }?.id
             AddExpenseDialog(
                 viewModel = viewModel,
                 members = members,
@@ -656,9 +657,6 @@ fun GroupDetailsScreen(
                 onPick = { member ->
                     showMemberPickerDialog = false
                     scope.launch {
-                        val selfMemberId = members.firstOrNull {
-                            viewModel.personIdOf(it) == selfPersonIds[currentGroup.id]
-                        }?.id
                         viewModel.addExistingMember(currentGroup.id, member, selfMemberId)
                         snackbarHostState.showSnackbar("Added ${member.name} to ${currentGroup.name}")
                     }
@@ -676,7 +674,7 @@ fun GroupDetailsScreen(
                 existingNames = members.map { it.name },
                 onDismiss = { showAddMemberDialog = false },
                 onConfirm = { name, weight ->
-                    viewModel.addMember(group.id, name, weight)
+                    viewModel.addMember(group.id, name, weight, selfMemberId)
                     showAddMemberDialog = false
                 }
             )
@@ -687,6 +685,7 @@ fun GroupDetailsScreen(
                 group = currentGroup,
                 members = members,
                 accountName = accountName,
+                ownedPersonIds = selfPersonIds.values.toSet(),
                 onChooseExisting = { member ->
                     showChooseSelfDialog = false
                     scope.launch {
@@ -736,7 +735,7 @@ fun GroupDetailsScreen(
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            viewModel.deleteMember(member)
+                            viewModel.deleteMember(member, selfMemberId)
                             memberToDelete = null
                         },
                         colors = ButtonDefaults.textButtonColors(

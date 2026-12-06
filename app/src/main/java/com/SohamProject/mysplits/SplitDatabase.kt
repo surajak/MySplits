@@ -137,7 +137,7 @@ interface SplitDao {
 
 @Database(
     entities = [Group::class, Member::class, Expense::class, ExpensePayer::class, ExpenseShare::class, ActivityLog::class],
-    version = 5
+    version = 6
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun splitDao(): SplitDao
@@ -212,6 +212,37 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Recreate activity_log table with correct schema for actorMemberId nullable
+                database.execSQL("""
+                    CREATE TABLE `activity_log_new` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `groupId` INTEGER NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `timestamp` INTEGER NOT NULL,
+                        `actorMemberId` INTEGER,
+                        `expenseId` INTEGER,
+                        `oldDescription` TEXT,
+                        `oldAmount` REAL,
+                        `newDescription` TEXT,
+                        `newAmount` REAL,
+                        `currency` TEXT,
+                        `memberName` TEXT
+                    )
+                """.trimIndent())
+                database.execSQL("""
+                    INSERT INTO `activity_log_new` (`id`, `groupId`, `type`, `timestamp`, `actorMemberId`, `expenseId`, `oldDescription`, `oldAmount`, `newDescription`, `newAmount`, `currency`, `memberName`)
+                    SELECT `id`, `groupId`, `type`, `timestamp`, `actorMemberId`, `expenseId`, `oldDescription`, `oldAmount`, `newDescription`, `newAmount`, `currency`, `memberName` FROM `activity_log`
+                """.trimIndent())
+                database.execSQL("DROP TABLE `activity_log`")
+                database.execSQL("ALTER TABLE `activity_log_new` RENAME TO `activity_log`")
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_activity_log_groupId_timestamp` ON `activity_log` (`groupId`, `timestamp`)"
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -219,7 +250,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "split_database"
                 )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
                 INSTANCE = instance
                 instance

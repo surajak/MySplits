@@ -265,6 +265,8 @@ fun ActivityScreen(
                                         groupName = groupName(entry.log.groupId),
                                         memberName = { memberName(entry.log.actorMemberId ?: -1) },
                                         currency = entry.log.currency ?: currency,
+                                        selfPersonIds = selfPersonIds,
+                                        allMembers = allMembers,
                                         onClick = { }
                                     )
                                     is ActivityEntry.ExpenseEntry -> ExpenseCard(
@@ -322,8 +324,16 @@ private fun ActivityLogCard(
     groupName: String,
     memberName: () -> String,
     currency: String,
+    selfPersonIds: Map<Int, String>, // groupId -> personId for current user
+    allMembers: List<Member>, // to look up member by id
     onClick: () -> Unit
 ) {
+    // Check if the actor (member who performed action) is owned by current user
+    val actorMember = log.actorMemberId?.let { id -> allMembers.firstOrNull { it.id == id } }
+    val isActorOwned = actorMember?.let { member ->
+        member.personId.isNotBlank() && selfPersonIds[log.groupId] == member.personId
+    } ?: false
+
     val icon: androidx.compose.ui.graphics.vector.ImageVector
     val text: String
     val amount: String
@@ -334,7 +344,7 @@ private fun ActivityLogCard(
             val desc = log.newDescription ?: ""
             val amt = log.newAmount ?: 0.0
             icon = Icons.Default.Add
-            text = "${memberName()} added \"$desc\""
+            text = "${memberName()} added \"$desc\"${if (isActorOwned) " (You)" else ""}"
             amount = "${currency}$amt"
             amountColor = MaterialTheme.colorScheme.primary
         }
@@ -344,7 +354,7 @@ private fun ActivityLogCard(
             val oldAmt = log.oldAmount ?: 0.0
             val newAmt = log.newAmount ?: 0.0
             icon = Icons.Default.Edit
-            text = "${memberName()} edited \"$oldDesc\" → \"$newDesc\""
+            text = "${memberName()} edited \"$oldDesc\" → \"$newDesc\"${if (isActorOwned) " (You)" else ""}"
             amount = "${currency}$oldAmt → ${currency}$newAmt"
             amountColor = MaterialTheme.colorScheme.tertiary
         }
@@ -352,14 +362,14 @@ private fun ActivityLogCard(
             val desc = log.oldDescription ?: ""
             val amt = log.oldAmount ?: 0.0
             icon = Icons.Default.Delete
-            text = "${memberName()} deleted \"$desc\""
+            text = "${memberName()} deleted \"$desc\"${if (isActorOwned) " (You)" else ""}"
             amount = "${currency}$amt"
             amountColor = MaterialTheme.colorScheme.error
         }
         "MEMBER_JOINED" -> {
             val name = log.memberName ?: ""
             icon = Icons.Default.PersonAdd
-            text = "$name joined the group"
+            text = "$name joined the group${if (isActorOwned) " (You)" else ""}"
             amount = ""
             amountColor = MaterialTheme.colorScheme.secondary
         }

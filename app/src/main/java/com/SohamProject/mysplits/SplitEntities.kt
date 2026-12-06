@@ -1,5 +1,6 @@
 package com.SohamProject.mysplits
 
+import androidx.annotation.Keep
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -7,7 +8,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 
-// 1. THE GROUP
+@Keep
 @Entity(tableName = "groups")
 data class Group(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
@@ -18,7 +19,7 @@ data class Group(
     val joinCode: String? = null
 )
 
-// 2. THE MEMBER
+@Keep
 @Entity(
     tableName = "members",
     foreignKeys = [
@@ -39,7 +40,7 @@ data class Member(
     val personId: String = ""
 )
 
-// 3. THE EXPENSE (Updated)
+@Keep
 @Entity(
     tableName = "expenses",
     foreignKeys = [
@@ -59,7 +60,7 @@ data class Expense(
     val date: Long = System.currentTimeMillis()
 )
 
-// 4. THE PAYERS
+@Keep
 @Entity(
     tableName = "expense_payers",
     foreignKeys = [
@@ -84,7 +85,7 @@ data class ExpensePayer(
     val amountPaid: Double
 )
 
-// 5. THE SPLIT DETAILS
+@Keep
 @Entity(
     tableName = "expense_shares",
     foreignKeys = [
@@ -110,7 +111,7 @@ data class ExpenseShare(
     val amountOwed: Double
 )
 
-// POJO for UI and joined queries
+@Keep
 data class ExpenseWithPayers(
     @Embedded val expense: Expense,
     @Relation(
@@ -120,6 +121,7 @@ data class ExpenseWithPayers(
     val payers: List<ExpensePayer>
 )
 
+@Keep
 data class Settlement(
     val fromName: String,
     val toName: String,
@@ -127,6 +129,7 @@ data class Settlement(
 )
 
 // 6. ACTIVITY LOG (immutable audit trail)
+@Keep
 @Entity(
     tableName = "activity_log",
     indices = [Index(value = ["groupId", "timestamp"])]

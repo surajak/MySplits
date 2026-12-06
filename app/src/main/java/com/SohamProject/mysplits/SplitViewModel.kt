@@ -1,8 +1,13 @@
 package com.SohamProject.mysplits
 
 import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
+import android.os.Build
 import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.auth.FirebaseAuth
@@ -71,6 +76,45 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
             migrateLegacySelfMembers()
             normalizeDuplicateNames()
         }
+        createNotificationChannel()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                NOTIFICATION_CHANNEL_ID,
+                "Activity Updates",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Notifications for group activity (expenses, edits, member joins)"
+            }
+            val manager = getApplication<Application>().getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun postActivityNotification(title: String, body: String) {
+        val intent = android.content.Intent(getApplication(), MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = android.app.PendingIntent.getActivity(
+            getApplication(), 0, intent,
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val notification = NotificationCompat.Builder(getApplication(), NOTIFICATION_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .build()
+
+        NotificationManagerCompat.from(getApplication()).notify(
+            NOTIFICATION_ID.incrementAndGet(), notification
+        )
     }
 
     fun setUserName(name: String) {
@@ -236,15 +280,17 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
             val groupId = dao.insertGroup(
                 Group(name = name.trim(), isOnline = false)
             ).toInt()
+            val personId = newPersonId()
             val memberId = dao.insertMember(
                 Member(
                     groupId = groupId,
                     name = _userName.value.ifBlank { "You" },
                     defaultWeight = 1.0,
-                    personId = newPersonId()
+                    personId = personId
                 )
             ).toInt()
-            rememberSelfMember(groupId, memberId)
+            // Set self-person-id immediately to avoid race with UI
+            _selfPersonIds.value = _selfPersonIds.value + (groupId to personId)
             normalizeDuplicateNames()
         }
     }
@@ -257,9 +303,13 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
 
     fun getGroup(groupId: Int): Flow<Group?> = dao.getGroupById(groupId)
 
-    fun addMember(groupId: Int, name: String, weight: Double) {
+    fun addMember(groupId: Int, name: String, weight: Double, actorMemberId: Int? = null) {
         viewModelScope.launch(Dispatchers.IO) {
-            addMemberInternal(groupId, name, weight)
+            val memberId = addMemberInternal(groupId, name, weight)
+            logActivity(
+                groupId = groupId,
+                type = "MEMBER_ADDED"
+            )
         }
     }
 
@@ -282,9 +332,7 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         )
         logActivity(
             groupId = groupId,
-            type = "MEMBER_JOINED",
-            actorMemberId = actorMemberId,
-            memberName = source.name
+            type = "MEMBER_JOINED"
         )
         uploadIfOnline(groupId)
     }
@@ -295,9 +343,20 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         val rows = dao.getMembersByPersonIdSync(personId)
         if (rows.isEmpty()) return@withContext
 
+        val oldName = rows.first().name
         rows.forEach { member -> dao.updateMember(member.copy(name = trimmed)) }
         normalizeDuplicateNames()
         _syncMessage.value = "Name updated in every group."
+
+        // Log activity for each group this member belongs to
+        val groups = rows.map { it.groupId }.distinct()
+        groups.forEach { groupId ->
+            val gid = groupId ?: return@forEach
+            logActivity(
+                groupId = gid,
+                type = "MEMBER_EDITED"
+            )
+        }
     }
 
     suspend fun addSelfAsNewMember(groupId: Int): Int = withContext(Dispatchers.IO) {
@@ -305,9 +364,7 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         val memberId = addMemberInternal(groupId, name, 1.0)
         logActivity(
             groupId = groupId,
-            type = "MEMBER_JOINED",
-            actorMemberId = memberId,
-            memberName = name
+            type = "MEMBER_JOINED"
         )
         return@withContext memberId
     }
@@ -439,7 +496,6 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
             logActivity(
                 groupId = groupId,
                 type = "EXPENSE_ADDED",
-                actorMemberId = actorMemberId,
                 expenseId = expenseId,
                 newDescription = description.trim(),
                 newAmount = totalAmount,
@@ -494,7 +550,6 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
             logActivity(
                 groupId = groupId,
                 type = "EXPENSE_EDITED",
-                actorMemberId = actorMemberId,
                 expenseId = expenseId,
                 oldDescription = oldDescription,
                 oldAmount = oldAmount,
@@ -510,31 +565,61 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
     private fun logActivity(
         groupId: Int,
         type: String,
-        actorMemberId: Int? = null,
         expenseId: Int? = null,
         oldDescription: String? = null,
         oldAmount: Double? = null,
         newDescription: String? = null,
         newAmount: Double? = null,
-        currency: String? = null,
-        memberName: String? = null
-    ) {
+        currency: String? = null
+    ): Unit {
         viewModelScope.launch(Dispatchers.IO) {
             dao.insertActivityLog(
                 ActivityLog(
                     groupId = groupId,
                     type = type,
                     timestamp = System.currentTimeMillis(),
-                    actorMemberId = actorMemberId,
+                    actorMemberId = null,
                     expenseId = expenseId,
                     oldDescription = oldDescription,
                     oldAmount = oldAmount,
                     newDescription = newDescription,
                     newAmount = newAmount,
                     currency = currency,
-                    memberName = memberName
+                    memberName = null
                 )
             )
+
+            // Post notification on main thread
+            val group = dao.getGroupByIdSync(groupId) ?: return@launch
+            val (title, body) = when (type) {
+                "EXPENSE_ADDED" -> {
+                    val desc = newDescription ?: ""
+                    val amt = newAmount ?: 0.0
+                    val curr = currency ?: "$"
+                    "New expense" to "added \"$desc\" for ${curr}$amt in ${group.name}"
+                }
+                "EXPENSE_EDITED" -> {
+                    val oldDesc = oldDescription ?: ""
+                    val newDesc = newDescription ?: ""
+                    val oldAmt = oldAmount ?: 0.0
+                    val newAmt = newAmount ?: 0.0
+                    val curr = currency ?: "$"
+                    "Expense updated" to "edited \"$oldDesc\" → \"$newDesc\" (${curr}$oldAmt → ${curr}$newAmt) in ${group.name}"
+                }
+                "EXPENSE_DELETED" -> {
+                    val desc = oldDescription ?: ""
+                    val amt = oldAmount ?: 0.0
+                    val curr = currency ?: "$"
+                    "Expense deleted" to "deleted \"$desc\" (${curr}$amt) in ${group.name}"
+                }
+                "MEMBER_JOINED" -> {
+                    "Member joined" to "joined ${group.name}"
+                }
+                else -> {
+                    "Activity update" to "Something changed in ${group.name}"
+                }
+            }
+            postActivityNotification(title, body)
         }
     }
 
@@ -591,7 +676,6 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
             logActivity(
                 groupId = expense.groupId,
                 type = "EXPENSE_DELETED",
-                actorMemberId = actorMemberId,
                 expenseId = expense.id,
                 oldDescription = expense.description,
                 oldAmount = expense.totalAmount,
@@ -611,16 +695,31 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteMember(member: Member) {
+    fun deleteMember(member: Member, actorMemberId: Int? = null) {
         viewModelScope.launch(Dispatchers.IO) {
+            val groupId = member.groupId ?: return@launch
+            val name = member.name
             dao.deleteMember(member)
+            logActivity(
+                groupId = groupId,
+                type = "MEMBER_DELETED"
+            )
         }
     }
 
-    fun deleteFriend(personId: String) {
+    fun deleteFriend(personId: String, actorMemberId: Int? = null) {
         viewModelScope.launch(Dispatchers.IO) {
             val rows = dao.getMembersByPersonIdSync(personId)
+            val groups = rows.map { it.groupId }.distinct()
+            val name = rows.firstOrNull()?.name ?: ""
             rows.forEach { dao.deleteMember(it) }
+            groups.forEach { groupId ->
+                val gid = groupId ?: return@forEach
+                logActivity(
+                    groupId = gid,
+                    type = "MEMBER_DELETED"
+                )
+            }
         }
     }
 
@@ -653,6 +752,25 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
                 joinCode = group.joinCode ?: generateJoinCode()
             )
             dao.updateGroup(onlineGroup)
+
+            // Auto-claim ownership using registered account name
+            val existingSelfPersonId = _selfPersonIds.value[group.id]
+
+            if (existingSelfPersonId == null) {
+                val userName = _userName.value.ifBlank { "You" }
+                val members = dao.getMembersForGroupSync(group.id)
+
+                // Check if a member with this name already exists in the group
+                val matchingMember = members.firstOrNull { it.name == userName }
+                if (matchingMember != null) {
+                    rememberSelfMember(group.id, matchingMember.id)
+                } else {
+                    // Add user as new member with their registered name and claim ownership
+                    val memberId = addMemberInternal(group.id, userName, 1.0)
+                    rememberSelfMember(group.id, memberId)
+                }
+            }
+
             uploadGroupToCloud(onlineGroup)
         }
     }
@@ -993,6 +1111,8 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_SELF_MEMBERS = "self_members"
         const val KEY_SELF_PERSON_IDS = "self_person_ids"
+        const val NOTIFICATION_CHANNEL_ID = "activity_updates"
+        private val NOTIFICATION_ID = java.util.concurrent.atomic.AtomicInteger(1000)
     }
 
     data class CurrencyOption(val symbol: String, val name: String, val country: String)

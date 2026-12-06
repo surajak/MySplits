@@ -1,5 +1,8 @@
 package com.SohamProject.mysplits
 
+import androidx.annotation.Keep
+
+@Keep
 data class FirebaseGroupData(
     val name: String? = null,
     val joinCode: String? = null,
@@ -7,6 +10,7 @@ data class FirebaseGroupData(
     val expenses: List<FirebaseExpense>? = null
 )
 
+@Keep
 data class FirebaseMember(
     val name: String? = null,
     val defaultWeight: Double = 1.0,
@@ -16,6 +20,7 @@ data class FirebaseMember(
     val personId: String? = null
 )
 
+@Keep
 data class FirebaseExpense(
     val description: String? = null,
     val totalAmount: Double = 0.0,
@@ -23,12 +28,14 @@ data class FirebaseExpense(
     val shares: List<FirebaseExpenseShare>? = null
 )
 
+@Keep
 data class FirebaseExpensePayer(
     val memberKey: String? = null,
     val memberName: String? = null,
     val amountPaid: Double = 0.0
 )
 
+@Keep
 data class FirebaseExpenseShare(
     val memberKey: String? = null,
     val memberName: String? = null,

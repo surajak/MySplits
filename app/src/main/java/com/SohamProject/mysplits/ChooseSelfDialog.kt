@@ -35,11 +35,17 @@ fun ChooseSelfDialog(
     group: Group,
     members: List<Member>,
     accountName: String,
+    ownedPersonIds: Set<String>, // personIds already owned by current user
     onChooseExisting: (Member) -> Unit,
     onAddNew: () -> Unit,
     onDismiss: (() -> Unit)? = null
 ) {
     val newMemberName = accountName.ifBlank { "You" }
+
+    // Filter out members already owned by current user
+    val availableMembers = members.filter { member ->
+        member.personId.isBlank() || member.personId !in ownedPersonIds
+    }
 
     AlertDialog(
         onDismissRequest = { onDismiss?.invoke() },
@@ -54,40 +60,49 @@ fun ChooseSelfDialog(
 
                 Spacer(Modifier.heightIn(min = 12.dp))
 
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 280.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(items = members, key = { it.id }) { member ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable { onChooseExisting(member) }
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
+                if (availableMembers.isEmpty()) {
+                    Text(
+                        "All members in this group are already claimed. You'll be added as a new member.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(12.dp).fillMaxWidth()
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 280.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(items = availableMembers, key = { it.id }) { member ->
+                            Row(
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(MintSoft),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .clickable { onChooseExisting(member) }
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(MintSoft),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        member.name.take(1).uppercase(),
+                                        color = Mint,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
                                 Text(
-                                    member.name.take(1).uppercase(),
-                                    color = Mint,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
+                                    member.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                member.name,
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.weight(1f)
-                            )
                         }
                     }
                 }

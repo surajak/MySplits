@@ -83,6 +83,7 @@ fun GroupListScreen(
     val groups by viewModel.allGroups.collectAsState()
     val syncMessage by viewModel.syncMessage.collectAsState()
     val accountName by viewModel.userName.collectAsState()
+    val selfPersonIds by viewModel.selfPersonIds.collectAsState()
 
     var showAddDialog by remember { mutableStateOf(false) }
     var showJoinDialog by remember { mutableStateOf(false) }
@@ -309,6 +310,7 @@ fun GroupListScreen(
                 group = group,
                 members = identityMembers,
                 accountName = accountName,
+                ownedPersonIds = selfPersonIds.values.toSet(),
                 onChooseExisting = { member ->
                     identityGroup = null
                     scope.launch {

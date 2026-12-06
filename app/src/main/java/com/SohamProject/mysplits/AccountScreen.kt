@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Update
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
@@ -45,6 +46,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,6 +85,65 @@ fun AccountScreen(
         } else {
             viewModel.setUserName(trimmed)
             scope.launch { snackbarHostState.showSnackbar("Name saved") }
+        }
+    }
+
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var manualUpdateResult by remember { mutableStateOf<AppVersion?>(null) }
+
+    fun checkForUpdate() {
+        checkingUpdate = true
+        scope.launch {
+            try {
+                val db = com.google.firebase.database.FirebaseDatabase.getInstance()
+                    .getReference("app_version")
+                db.addListenerForSingleValueEvent(object : com.google.firebase.database.ValueEventListener {
+                    override fun onDataChange(snapshot: com.google.firebase.database.DataSnapshot) {
+                        if (snapshot.exists()) {
+                            val data = snapshot.getValue(Map::class.java) ?: return
+                            val remoteCode = data["versionCode"]?.toString()?.toIntOrNull() ?: 0
+                            val remoteName = data["versionName"]?.toString() ?: ""
+                            val apkUrl = data["apkUrl"]?.toString()
+                            val force = data["isForceUpdate"]?.toString()?.toBoolean() ?: false
+                            val notes = data["notes"]?.toString()
+
+                            if (remoteCode > APP_VERSION_CODE) {
+                                val newVersion = AppVersion(
+                                    versionCode = remoteCode,
+                                    versionName = remoteName,
+                                    apkUrl = apkUrl,
+                                    isForceUpdate = force,
+                                    notes = notes
+                                )
+                                manualUpdateResult = newVersion
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Update available: v$remoteName")
+                                }
+                            } else {
+                                manualUpdateResult = null
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("App is up to date (v$APP_VERSION_NAME)")
+                                }
+                            }
+                        }
+                        checkingUpdate = false
+                    }
+
+                    override fun onCancelled(error: com.google.firebase.database.DatabaseError) {
+                        checkingUpdate = false
+                        manualUpdateResult = null
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Update check failed")
+                        }
+                    }
+                })
+            } catch (e: Exception) {
+                checkingUpdate = false
+                manualUpdateResult = null
+                scope.launch {
+                    snackbarHostState.showSnackbar("Update check failed: ${e.message}")
+                }
+            }
         }
     }
 
@@ -283,14 +344,25 @@ fun AccountScreen(
                 SettingsRow(
                     icon = Icons.Default.Update,
                     label = "Check for app update",
-                    subtitle = "Version 1.3",
+                    subtitle = "Version $APP_VERSION_NAME ($APP_VERSION_CODE)",
                     trailing = {
-                        Text("Coming soon", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (checkingUpdate) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text(
+                                manualUpdateResult?.let { "Update available" } ?: "Check",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (manualUpdateResult != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     },
                     onClick = {
                         showThemePicker = false
                         showCurrencyPicker = false
-                        scope.launch { snackbarHostState.showSnackbar("App update check coming soon") }
+                        checkForUpdate()
                     }
                 )
                 SettingsRow(
@@ -308,8 +380,13 @@ fun AccountScreen(
                 )
             }
 
+            ManualUpdateDialog(
+                version = manualUpdateResult,
+                onDismiss = { manualUpdateResult = null }
+            )
+
             Text(
-                "MySplits · v1.10",
+                "MySplits · v$APP_VERSION_NAME ($APP_VERSION_CODE)",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -515,5 +592,28 @@ fun SettingsRow(
             }
             trailing()
         }
+    }
+}
+
+@Composable
+private fun ManualUpdateDialog(
+    version: AppVersion?,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    version?.let { v ->
+        UpdateDialog(
+            version = v,
+            onDismiss = onDismiss,
+            onUpdate = {
+                context.startActivity(
+                    android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                        data = android.net.Uri.parse(v.apkUrl)
+                        flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                    }
+                )
+            },
+            isForce = v.isForceUpdate
+        )
     }
 }

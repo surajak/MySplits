@@ -3,6 +3,7 @@ package com.SohamProject.mysplits
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.annotation.Keep
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +15,7 @@ import com.google.firebase.database.ValueEventListener
 import java.io.File
 import java.util.concurrent.TimeUnit
 
+@Keep
 data class AppVersion(
     val versionCode: Int,
     val versionName: String,

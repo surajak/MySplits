@@ -72,7 +72,8 @@ private data class FriendItem(
     val label: String,
     val groupName: String,
     val isOffline: Boolean,
-    val isSelf: Boolean = false
+    val isSelf: Boolean = false,
+    val isOwned: Boolean = false
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -128,12 +129,15 @@ fun FriendsScreen(
                     .distinct()
                     .joinToString(", ")
                     .ifBlank { "Unknown group" }
+                // Check if this personId is owned by current user
+                val isOwned = personId.isNotBlank() && personId in selfPersonIdSet
                 FriendItem(
                     id = representative.id,
                     personId = personId,
                     label = representative.name,
                     groupName = groupNames,
-                    isOffline = rows.any { groupMap[it.groupId]?.isOnline != true }
+                    isOffline = rows.any { groupMap[it.groupId]?.isOnline != true },
+                    isOwned = isOwned
                 )
             }
 
@@ -317,11 +321,13 @@ fun FriendsScreen(
 
     pendingGroup?.let { group ->
         if (showAddMember) {
+            // Find self member ID for this group
+            val selfMemberId = members.firstOrNull { it.groupId == group.id && viewModel.personIdOf(it) in selfPersonIds.values }?.id
             AddMemberDialog(
                 existingNames = members.filter { it.groupId == group.id }.map { it.name },
                 onDismiss = { showAddMember = false },
                 onConfirm = { name, weight ->
-                    viewModel.addMember(group.id, name, weight)
+                    viewModel.addMember(group.id, name, weight, selfMemberId)
                     showAddMember = false
                     scope.launch {
                         snackbarHostState.showSnackbar("Member added to ${viewModel.formatGroupName(group.name)}")
@@ -475,6 +481,21 @@ private fun FriendCard(friend: FriendItem, onClick: () -> Unit) {
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (friend.isOwned && !friend.isSelf) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            "Owned",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                 }
