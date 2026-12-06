@@ -95,53 +95,57 @@ fun AccountScreen(
         checkingUpdate = true
         scope.launch {
             try {
-                val db = com.google.firebase.database.FirebaseDatabase.getInstance()
-                    .getReference("app_version")
-                db.addListenerForSingleValueEvent(object : com.google.firebase.database.ValueEventListener {
-                    override fun onDataChange(snapshot: com.google.firebase.database.DataSnapshot) {
-                        if (snapshot.exists()) {
-                            val data = snapshot.getValue(Map::class.java) ?: return
-                            val remoteCode = data["versionCode"]?.toString()?.toIntOrNull() ?: 0
-                            val remoteName = data["versionName"]?.toString() ?: ""
-                            val apkUrl = data["apkUrl"]?.toString()
-                            val force = data["isForceUpdate"]?.toString()?.toBoolean() ?: false
-                            val notes = data["notes"]?.toString()
+                val url = java.net.URL("https://api.github.com/repos/surajak/MySplits/releases/latest")
+                val connection = url.openConnection() as java.net.HttpURLConnection
+                connection.requestMethod = "GET"
+                connection.setRequestProperty("Accept", "application/vnd.github+json")
+                connection.setRequestProperty("User-Agent", "MySplits-Android")
+                connection.connectTimeout = 10000
+                connection.readTimeout = 10000
 
-                            if (remoteCode > APP_VERSION_CODE) {
-                                val newVersion = AppVersion(
-                                    versionCode = remoteCode,
-                                    versionName = remoteName,
-                                    apkUrl = apkUrl,
-                                    isForceUpdate = force,
-                                    notes = notes
-                                )
-                                manualUpdateResult = newVersion
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Update available: v$remoteName")
-                                }
-                            } else {
-                                manualUpdateResult = null
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("App is up to date (v$APP_VERSION_NAME)")
-                                }
-                            }
+                val responseCode = connection.responseCode
+                if (responseCode == 200) {
+                    val response = connection.inputStream.bufferedReader().use { it.readText() }
+
+                    // Parse tag_name from JSON
+                    val tagName = response.substringAfter("\"tag_name\": \"").substringBefore("\"")
+                    val remoteName = tagName.trim().removePrefix("v")
+                    val remoteCode = remoteName.replace(".", "").toIntOrNull() ?: 0
+
+                    // Parse browser_download_url from JSON
+                    val apkUrl = response.substringAfter("browser_download_url\": \"").substringBefore("\"")
+
+                    if (remoteCode > APP_VERSION_CODE) {
+                        val newVersion = AppVersion(
+                            versionCode = remoteCode,
+                            versionName = remoteName,
+                            apkUrl = apkUrl,
+                            isForceUpdate = false,
+                            notes = null
+                        )
+                        manualUpdateResult = newVersion
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Update available: v$remoteName")
                         }
-                        checkingUpdate = false
-                    }
-
-                    override fun onCancelled(error: com.google.firebase.database.DatabaseError) {
-                        checkingUpdate = false
+                    } else {
                         manualUpdateResult = null
                         scope.launch {
-                            snackbarHostState.showSnackbar("Update check failed: ${error.message ?: error.code ?: error.details ?: "unknown error"}")
+                            snackbarHostState.showSnackbar("App is up to date (v$APP_VERSION_NAME)")
                         }
                     }
-                })
+                } else {
+                    checkingUpdate = false
+                    manualUpdateResult = null
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Update check failed: HTTP $responseCode")
+                    }
+                }
+                connection.disconnect()
             } catch (e: Exception) {
                 checkingUpdate = false
                 manualUpdateResult = null
                 scope.launch {
-                    snackbarHostState.showSnackbar("Update check failed: ${e.message ?: e.cause?.message ?: "unknown error"}")
+                    snackbarHostState.showSnackbar("Update check failed: ${e.message ?: "unknown error"}")
                 }
             }
         }
