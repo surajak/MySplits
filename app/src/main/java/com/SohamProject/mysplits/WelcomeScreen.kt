@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,11 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,8 +28,10 @@ import com.SohamProject.mysplits.ui.theme.Mint
 import com.SohamProject.mysplits.ui.theme.MintSoft
 
 @Composable
-fun WelcomeScreen(onContinue: (String) -> Unit) {
+fun WelcomeScreen(onConfirm: (String, String) -> Unit) {
     var name by remember { mutableStateOf("") }
+    var phoneNumber by remember { mutableStateOf("") }
+    var confirmPhone by remember { mutableStateOf("") }
 
     Scaffold { padding ->
         Column(
@@ -67,7 +65,7 @@ fun WelcomeScreen(onContinue: (String) -> Unit) {
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                "Enter your name to get started. You can change it later in Account.",
+                "Enter your name and phone number to get started.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp)
@@ -87,9 +85,36 @@ fun WelcomeScreen(onContinue: (String) -> Unit) {
 
             Spacer(Modifier.height(20.dp))
 
+            OutlinedTextField(
+                value = phoneNumber,
+                onValueChange = { phoneNumber = it },
+                label = { Text("Phone number") },
+                placeholder = { Text("e.g. 9876543210") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            )
+
+            Spacer(Modifier.height(20.dp))
+
+            OutlinedTextField(
+                value = confirmPhone,
+                onValueChange = { confirmPhone = it },
+                label = { Text("Confirm phone number") },
+                placeholder = { Text("Re-enter phone number") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            )
+
+            Spacer(Modifier.height(20.dp))
+
+            val isPhoneValid = phoneNumber.length == 10 && phoneNumber.all { it.isDigit() }
+            val phonesMatch = phoneNumber == confirmPhone && phoneNumber.isNotBlank()
+
             Button(
-                onClick = { onContinue(name.trim()) },
-                enabled = name.isNotBlank(),
+                onClick = { onConfirm(name.trim(), phoneNumber.trim()) },
+                enabled = name.isNotBlank() && isPhoneValid && phonesMatch,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
@@ -99,6 +124,22 @@ fun WelcomeScreen(onContinue: (String) -> Unit) {
                 )
             ) {
                 Text("Continue", style = MaterialTheme.typography.labelLarge)
+            }
+
+            if (phoneNumber.isNotEmpty() && !isPhoneValid) {
+                Text(
+                    "Please enter a valid 10-digit phone number",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            } else if (confirmPhone.isNotEmpty() && !phonesMatch) {
+                Text(
+                    "Phone numbers do not match",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
             }
         }
     }

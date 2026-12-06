@@ -49,8 +49,11 @@ private fun MySplitsApp(viewModel: SplitViewModel) {
         setSelectedTab(tab)
     }
 
-    if (userName.isBlank()) {
-        WelcomeScreen(onContinue = { viewModel.setUserName(it) })
+    if (viewModel.userPhone.value.isBlank()) {
+        WelcomeScreen(onConfirm = { name, phone ->
+            viewModel.setUserName(name)
+            viewModel.setUserPhone(phone)
+        })
         return
     }
 

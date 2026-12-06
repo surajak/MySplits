@@ -50,6 +50,11 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
     )
     val userName: StateFlow<String> = _userName
 
+    private val _userPhone = MutableStateFlow(
+        prefs.getString(KEY_USER_PHONE, "").orEmpty().trim()
+    )
+    val userPhone: StateFlow<String> = _userPhone
+
     private val _currency = MutableStateFlow(
         prefs.getString(KEY_CURRENCY, defaultCurrencySymbol()).orEmpty()
     )
@@ -131,6 +136,13 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
             }
             normalizeDuplicateNames()
         }
+    }
+
+    fun setUserPhone(phone: String) {
+        val trimmed = phone.trim()
+        if (trimmed.isBlank()) return
+        prefs.edit().putString(KEY_USER_PHONE, trimmed).apply()
+        _userPhone.value = trimmed
     }
 
     fun setCurrency(symbol: String) {
@@ -1125,6 +1137,7 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         const val TAG = "SplitViewModel"
         const val PREFS_NAME = "mysplits_prefs"
         const val KEY_USER_NAME = "user_name"
+        const val KEY_USER_PHONE = "user_phone"
         const val KEY_CURRENCY = "currency"
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_SELF_MEMBERS = "self_members"
