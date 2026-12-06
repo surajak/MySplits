@@ -101,8 +101,7 @@ afterEvaluate {
         doLast {
             val apkFile = File("$buildDir/outputs/apk/debug/app-debug.apk")
             val versionName = android.defaultConfig.versionName ?: "0.0"
-            val versionCode = android.defaultConfig.versionCode ?: 0
-            val newName = "MySplits_v${versionName}_v${versionCode}.apk"
+            val newName = "MySplits_v${versionName}.apk"
             val newFile = File("$buildDir/outputs/apk/debug/$newName")
             if (apkFile.exists()) {
                 apkFile.renameTo(newFile)
