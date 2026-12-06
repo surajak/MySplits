@@ -133,7 +133,7 @@ fun AccountScreen(
                         checkingUpdate = false
                         manualUpdateResult = null
                         scope.launch {
-                            snackbarHostState.showSnackbar("Update check failed")
+                            snackbarHostState.showSnackbar("Update check failed: ${error.message ?: error.code ?: error.details ?: "unknown error"}")
                         }
                     }
                 })
@@ -141,7 +141,7 @@ fun AccountScreen(
                 checkingUpdate = false
                 manualUpdateResult = null
                 scope.launch {
-                    snackbarHostState.showSnackbar("Update check failed: ${e.message}")
+                    snackbarHostState.showSnackbar("Update check failed: ${e.message ?: e.cause?.message ?: "unknown error"}")
                 }
             }
         }

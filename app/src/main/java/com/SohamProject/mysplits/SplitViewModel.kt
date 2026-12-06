@@ -308,7 +308,9 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
             val memberId = addMemberInternal(groupId, name, weight)
             logActivity(
                 groupId = groupId,
-                type = "MEMBER_ADDED"
+                type = "MEMBER_ADDED",
+                actorMemberId = actorMemberId,
+                memberName = name.trim()
             )
         }
     }
@@ -322,7 +324,7 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
             return@withContext
         }
 
-        dao.insertMember(
+        val newMemberId = dao.insertMember(
             Member(
                 groupId = groupId,
                 name = source.name,
@@ -330,9 +332,12 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
                 personId = personId
             )
         )
+        rememberSelfMember(groupId, newMemberId)
         logActivity(
             groupId = groupId,
-            type = "MEMBER_JOINED"
+            type = "MEMBER_JOINED",
+            actorMemberId = actorMemberId,
+            memberName = source.name
         )
         uploadIfOnline(groupId)
     }
@@ -354,7 +359,9 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
             val gid = groupId ?: return@forEach
             logActivity(
                 groupId = gid,
-                type = "MEMBER_EDITED"
+                type = "MEMBER_EDITED",
+                actorMemberId = actorId,
+                memberName = "$oldName → $trimmed"
             )
         }
     }
@@ -364,7 +371,9 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         val memberId = addMemberInternal(groupId, name, 1.0)
         logActivity(
             groupId = groupId,
-            type = "MEMBER_JOINED"
+            type = "MEMBER_JOINED",
+            actorMemberId = memberId,
+            memberName = name
         )
         return@withContext memberId
     }
@@ -496,6 +505,7 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
             logActivity(
                 groupId = groupId,
                 type = "EXPENSE_ADDED",
+                actorMemberId = actorMemberId,
                 expenseId = expenseId,
                 newDescription = description.trim(),
                 newAmount = totalAmount,
@@ -550,6 +560,7 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
             logActivity(
                 groupId = groupId,
                 type = "EXPENSE_EDITED",
+                actorMemberId = actorMemberId,
                 expenseId = expenseId,
                 oldDescription = oldDescription,
                 oldAmount = oldAmount,
@@ -565,12 +576,14 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
     private fun logActivity(
         groupId: Int,
         type: String,
+        actorMemberId: Int? = null,
         expenseId: Int? = null,
         oldDescription: String? = null,
         oldAmount: Double? = null,
         newDescription: String? = null,
         newAmount: Double? = null,
-        currency: String? = null
+        currency: String? = null,
+        memberName: String? = null
     ): Unit {
         viewModelScope.launch(Dispatchers.IO) {
             dao.insertActivityLog(
@@ -578,14 +591,14 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
                     groupId = groupId,
                     type = type,
                     timestamp = System.currentTimeMillis(),
-                    actorMemberId = null,
+                    actorMemberId = actorMemberId,
                     expenseId = expenseId,
                     oldDescription = oldDescription,
                     oldAmount = oldAmount,
                     newDescription = newDescription,
                     newAmount = newAmount,
                     currency = currency,
-                    memberName = null
+                    memberName = memberName
                 )
             )
 
@@ -676,6 +689,7 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
             logActivity(
                 groupId = expense.groupId,
                 type = "EXPENSE_DELETED",
+                actorMemberId = actorMemberId,
                 expenseId = expense.id,
                 oldDescription = expense.description,
                 oldAmount = expense.totalAmount,
@@ -702,7 +716,9 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
             dao.deleteMember(member)
             logActivity(
                 groupId = groupId,
-                type = "MEMBER_DELETED"
+                type = "MEMBER_DELETED",
+                actorMemberId = actorMemberId,
+                memberName = name
             )
         }
     }
