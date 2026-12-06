@@ -685,7 +685,7 @@ fun GroupDetailsScreen(
                 group = currentGroup,
                 members = members,
                 accountName = accountName,
-                ownedPersonIds = selfPersonIds.values.toSet(),
+                ownedPersonIds = selfPersonIds[currentGroup.id]?.let { setOf(it) } ?: emptySet(),
                 onChooseExisting = { member ->
                     showChooseSelfDialog = false
                     scope.launch {

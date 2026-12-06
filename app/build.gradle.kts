@@ -95,3 +95,21 @@ dependencies {
     implementation("com.google.firebase:firebase-database-ktx")
     implementation("com.google.zxing:core:3.5.3")
 }
+
+afterEvaluate {
+    tasks.named("assembleDebug") {
+        doLast {
+            val apkFile = File("$buildDir/outputs/apk/debug/app-debug.apk")
+            val versionName = android.defaultConfig.versionName ?: "0.0"
+            val versionCode = android.defaultConfig.versionCode ?: 0
+            val newName = "MySplits_v${versionName}_v${versionCode}.apk"
+            val newFile = File("$buildDir/outputs/apk/debug/$newName")
+            if (apkFile.exists()) {
+                apkFile.renameTo(newFile)
+                println("APK renamed to: $newName")
+            }
+        }
+    }
+}
+
+

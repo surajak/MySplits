@@ -310,7 +310,7 @@ fun GroupListScreen(
                 group = group,
                 members = identityMembers,
                 accountName = accountName,
-                ownedPersonIds = selfPersonIds.values.toSet(),
+                ownedPersonIds = selfPersonIds[group.id]?.let { setOf(it) } ?: emptySet(),
                 onChooseExisting = { member ->
                     identityGroup = null
                     scope.launch {

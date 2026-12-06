@@ -331,7 +331,7 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
                 defaultWeight = source.defaultWeight,
                 personId = personId
             )
-        )
+        ).toInt()
         rememberSelfMember(groupId, newMemberId)
         logActivity(
             groupId = groupId,
@@ -357,10 +357,12 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         val groups = rows.map { it.groupId }.distinct()
         groups.forEach { groupId ->
             val gid = groupId ?: return@forEach
+            val actorId = rows.firstOrNull()?.id
+            val actorMemberId: Int = if (actorId != null) actorId else -1
             logActivity(
                 groupId = gid,
                 type = "MEMBER_EDITED",
-                actorMemberId = actorId,
+                actorMemberId = actorMemberId,
                 memberName = "$oldName → $trimmed"
             )
         }
