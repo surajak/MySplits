@@ -18,7 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,9 +29,9 @@ import com.SohamProject.mysplits.ui.theme.MintSoft
 
 @Composable
 fun WelcomeScreen(onConfirm: (String, String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var phoneNumber by remember { mutableStateOf("") }
-    var confirmPhone by remember { mutableStateOf("") }
+    var name = ""
+    var phoneNumber = ""
+    var confirmPhone = ""
 
     Scaffold { padding ->
         Column(
@@ -109,7 +109,7 @@ fun WelcomeScreen(onConfirm: (String, String) -> Unit) {
 
             Spacer(Modifier.height(20.dp))
 
-            val isPhoneValid = phoneNumber.length == 10 && phoneNumber.all { it.isDigit() }
+            val isPhoneValid = phoneNumber.length == 10
             val phonesMatch = phoneNumber == confirmPhone && phoneNumber.isNotBlank()
 
             Button(
